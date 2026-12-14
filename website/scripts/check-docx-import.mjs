@@ -63,3 +63,8 @@ const winterRows=parseItinerary(winter,'winter').filter(r=>r.include);
 assert.equal(winterRows[0].timing,'allDay');
 assert.deepEqual(winterRows.map(r=>r.title),['滑雪體驗','雪景拍攝','甲教堂','乙公園']);
 assert.equal(winterRows[2].timing,'suggested');
+
+const options=parseItinerary('Day 2\n返程方案 A（先食飯）：午飯後，乘車返程。\n返程方案 B（先返程）：先坐車，再食飯。','options').filter(r=>r.option);
+assert.deepEqual(options.map(r=>r.title),['先食飯','先返程']);
+assert.ok(options.every(r=>!r.include));
+assert.equal(options[0].detail,'午飯後，乘車返程');

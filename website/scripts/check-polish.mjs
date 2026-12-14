@@ -56,3 +56,16 @@ assert.equal(moveTime(sample[1],'23:30'),null);
 assert.ok(shiftLater([sample[0],{...sample[1],locked:true}]).error);
 assert.ok(shiftLater([sample[0],{...sample[1],kind:'交通'}]).error);
 assert.equal(shiftLater([{...sample[0],minutes:0},sample[1]]).changes.size,0);
+
+const {parseProposals}=await load('app/ai-review.ts');
+const original=[{title:'參觀公園',place:'',source:'上午：參觀中央公園',kind:'景點'}];
+const proposal={index:0,title:'中央公園',place:'中央公園',kind:'景點',question:''};
+const json=items=>JSON.stringify({items});
+assert.equal(parseProposals(json([proposal]),original,[0])[0].place,'中央公園');
+assert.equal(parseProposals(json([{...proposal,index:5}]),original,[0]).length,0);
+assert.equal(parseProposals(json([{...proposal,place:'虛構位置'}]),original,[0])[0].place,'');
+assert.throws(()=>parseProposals('bad json',original,[0]));
+const {extractExtras}=await load('app/import-extras.ts');
+const travel=extractExtras('Day 1\n住宿：甲旅館\nDay 2\n住宿：甲旅館\nDay 3\n住宿：乙旅館\n六、出發前待確認事項\n· 確認接站');
+assert.deepEqual(travel.stays.map(s=>s.nights),[2,1]);
+assert.deepEqual(travel.checks,['確認接站']);

@@ -155,7 +155,11 @@ export function parseItinerary(text:string,source:string):ImportRow[]{
   if(!r.timing&&r.hint?.includes('暫定'))r.timing='suggested';
   if(!r.time&&!r.timing)r.timing='pending';
   const option=r.source.match(/^(?:返程)?方案\s*([A-Z])[^：:]*[：:](.+)/);
-  if(option)return [{...r,title:option[2].split(/[，；。]/)[0],option:option[1],hint:'備選方案，揀選後先加入。',kind:'活動'}];
+  if(option){
+   const label=r.source.match(/方案\s*[A-Z]\s*[（(]([^）)]+)[）)]/)?.[1];
+   const description=option[2].split(/[；。]/)[0].trim();
+   return [{...r,include:false,title:label||description,detail:label?description:r.detail,option:option[1],hint:'備選方案，揀選後先加入。',kind:'活動'}];
+  }
   if(!r.include||r.source.includes('\t')||r.place)return [r];
   const body=r.source.replace(/^[^：:]{1,8}[：:]/,'').replace(/[（(][^）)]*[）)]/g,'');
   const clean=(v:string)=>v.trim().replace(/^(?:輕鬆逛|逛|步行至|參觀|遊|打卡|於|前往|可安排|抵達)/,'').replace(/[。；]+$/,'');

@@ -6,7 +6,7 @@ const days=(t:Trip)=>Math.round((Date.parse(t.end)-Date.parse(t.start))/86400000
 /** Time clashes, not enough travel time and doubtful overnight dates, so they show before the trip, not on the day. */
 export function tripWarnings(trip:Trip):TripWarning[]{
  const out:TripWarning[]=[];
- const live=trip.stops.filter(s=>!s.deletedAt&&s.status!=='取消');
+ const live=trip.stops.filter(s=>!!s.time&&!s.deletedAt&&s.status!=='取消');
  for(let d=1;d<=days(trip);d++){
   const list=live.filter(s=>s.day===d).sort((a,b)=>a.time.localeCompare(b.time));
   list.forEach((a,i)=>{
@@ -21,6 +21,9 @@ export function tripWarnings(trip:Trip):TripWarning[]{
  for(const t of (trip.tickets||[]).filter(x=>!x.deletedAt)){
   const dep=t.departure.slice(0,10),arr=t.arrival.slice(0,10),label=`${t.number||'票券'} ${t.from}→${t.to}`;
   const day=Math.round((Date.parse(dep)-Date.parse(trip.start))/86400000)+1;
+  const linked=t.stopId&&live.find(s=>s.id===t.stopId);
+  if(linked&&(linked.day!==day||linked.time!==t.departure.slice(11,16)))
+   out.push({day:linked.day,ids:[t.id,linked.id],text:label+' 同行程出發時間唔一致，請去「交通票券」核對。'});
   if(dep<trip.start||dep>trip.end)out.push({day:0,ids:[t.id],text:`${label} 出發日期 ${dep} 唔喺旅程日期（${trip.start} → ${trip.end}）入面`});
   if(t.arrival&&t.arrival<t.departure&&(!t.departureZone||t.departureZone===t.arrivalZone))out.push({day,ids:[t.id],text:`${label} 抵達 ${t.arrival.replace('T',' ')} 早過出發，日期可能填錯`});
   else if(arr&&arr>dep)out.push({day,ids:[t.id],text:`${label} 跨午夜抵達（${arr} ${t.arrival.slice(11,16)}）：請確認當晚住宿同下一日行程日期`});

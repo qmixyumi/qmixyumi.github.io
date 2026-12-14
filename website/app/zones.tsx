@@ -2,7 +2,7 @@
 const common:[string,string,RegExp][]=[
  ['Asia/Hong_Kong','香港',/香港|hong ?kong/i],
  ['Asia/Macau','澳門',/澳門|澳门|macau|macao/i],
- ['Asia/Shanghai','中國內地（北京、上海、長沙）',/中國|中国|內地|内地|北京|上海|廣州|广州|深圳|長沙|长沙|成都|重慶|重庆|西安|杭州|南京|武漢|武汉|桂林|廈門|厦门|張家界|张家界|新疆|烏魯木齊|乌鲁木齐|雲南|云南|昆明|大理|麗江|丽江|china|beijing|shanghai/i],
+ ['Asia/Shanghai','中國內地（北京、上海、長沙）',/黑龍江|哈爾濱|亞布力|雪鄉|中國|中国|內地|内地|北京|上海|廣州|广州|深圳|長沙|长沙|成都|重慶|重庆|西安|杭州|南京|武漢|武汉|桂林|廈門|厦门|張家界|张家界|新疆|烏魯木齊|乌鲁木齐|雲南|云南|昆明|大理|麗江|丽江|china|beijing|shanghai/i],
  ['Asia/Taipei','台灣／台北',/台灣|臺灣|台湾|台北|臺北|台中|台南|高雄|花蓮|taiwan|taipei/i],
  ['Asia/Tokyo','日本／東京',/日本|東京|东京|大阪|京都|北海道|札幌|沖繩|冲绳|福岡|福冈|名古屋|奈良|神戶|神户|橫濱|japan|tokyo|osaka|kyoto|okinawa/i],
  ['Asia/Seoul','韓國／首爾',/韓國|韩国|首爾|首尔|釜山|濟州|济州|korea|seoul|busan/i],

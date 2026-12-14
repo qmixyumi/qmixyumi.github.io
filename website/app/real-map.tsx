@@ -1,3 +1,4 @@
+import {stopTime} from './model';
 'use client';
 import {useEffect,useRef} from 'react';
 import L from 'leaflet';
@@ -39,7 +40,7 @@ export default function RealMap({stops,selected,onSelect,onReview}:{stops:Stop[]
  useEffect(()=>{const m=map.current,g=layer.current;if(!m||!g)return;g.clearLayers();
   const points=placed.map(s=>[s.lat!,s.lng!] as [number,number]);
   placed.forEach((s,i)=>{const icon=L.divIcon({className:'real-pin'+(s.id===selected?' selected':'')+(s.status==='已到訪'?' done':''),html:`<span>${kinds[s.kind]||'📍'}</span><i>${stops.indexOf(s)+1}</i>`,iconSize:[38,38],iconAnchor:[19,19]});
-   L.marker(points[i],{icon,title:`${s.time} ${s.title}`}).on('click',()=>pick.current(s.id)).bindTooltip(`${s.time} ${s.title}`).addTo(g)});
+   L.marker(points[i],{icon,title:`${stopTime(s)} ${s.title}`}).on('click',()=>pick.current(s.id)).bindTooltip(`${stopTime(s)} ${s.title}`).addTo(g)});
   if(points.length>1)L.polyline(points,{color:'#a37b43',weight:3,dashArray:'6 6'}).addTo(g);
   const where=JSON.stringify(points);bounds.current=points.length?L.latLngBounds(points).pad(.25):null;
   if(where!==fitted.current){fitted.current=where;if(bounds.current&&box.current?.clientWidth)m.fitBounds(bounds.current,{maxZoom:15})}

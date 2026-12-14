@@ -6,6 +6,12 @@ import {OCR_FILES} from '../ocr-assets.mjs';
 const result=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','vite.standalone.config.ts'],{stdio:'inherit'});if(result.status!==0)process.exit(result.status||1);
 const html=await readFile('standalone-dist/index.html','utf8');const manifest=JSON.parse(await readFile('standalone-dist/.vite/manifest.json','utf8'));
 const files=[...new Set(Object.values(manifest).flatMap(m=>[m.file,...(m.css||[]),...(m.assets||[])]))];
+// Vite emits worker entry points outside the application manifest.
+const entry=Object.values(manifest).find(m=>m.isEntry&&m.src==='index.html');
+const mainScript=await readFile(path.join('standalone-dist',entry.file),'utf8');
+const aiWorker=mainScript.match(/assets\/ai-worker-[\w-]+\.js/)?.[0];
+if(!aiWorker)throw Error('Missing AI worker in application entry');
+if(!files.includes(aiWorker))files.push(aiWorker);
 // Lazy chunks (Word/Excel/PDF/OCR readers) are precached with each version, so an open page or the offline copy always has the readers that match it.
 const lazy=[];for(const f of files){if(f.endsWith('.js')&&!f.includes('pdf.worker')&&(await stat(path.join('standalone-dist',f))).size<700000&&!html.includes('/'+f))lazy.push('/'+f)}
 const ocrFiles=Object.keys(OCR_FILES);

@@ -56,3 +56,10 @@ assert.equal(named[0].detail,'有精力就去超級文和友宵夜；開到凌�
 console.log('PASS: names keep only the main place, the rest goes to 備註');
 const ocrNames=parseItinerary('Day 1\n18:30 上晚餐: 次宮殿 - 坡子街總店\n15:13 直達返西九龍一 18:12 到\n09:02 高鐵出發 《','plain').map(r=>r.title);
 assert.deepEqual(ocrNames,['次宮殿 - 坡子街總店','直達返西九龍','高鐵出發']);console.log('PASS: OCR noise around names');
+
+const winter = '出行日期：2026 年 12 月 29 日 – 1 月 6 日｜路線：甲 → 乙\nDay 1\n全日：滑雪體驗\nDay 2\n傍晚至晚上：雪景拍攝\nDay 3\n日間：參觀甲教堂、乙公園';
+assert.deepEqual(itineraryMetadata(winter).choices,[{start:'2026-12-29',end:'2027-01-06'}]);
+const winterRows=parseItinerary(winter,'winter').filter(r=>r.include);
+assert.equal(winterRows[0].timing,'allDay');
+assert.deepEqual(winterRows.map(r=>r.title),['滑雪體驗','雪景拍攝','甲教堂','乙公園']);
+assert.equal(winterRows[2].timing,'suggested');

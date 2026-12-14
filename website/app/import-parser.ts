@@ -4,10 +4,11 @@ function parsePlainItinerary(text:string,source:string):ImportRow[]{
  const rows:ImportRow[]=[];let day='',date='';
  for(const raw of text.replace(/\r/g,'').split('\n')){let line=raw.replace(/：/g,':').trim();if(!line||/^(?:[（(]?來源|資料查證|资料查证|參考|参考|表\s*\d|查證日期|查证日期)/.test(line))continue;
  const d=line.match(/^(?:day\s*(\d{1,3})|第\s*([0-9一二三四五六七八九十兩]{1,3})\s*[日天])/i);
- if(d){day=String(dayNumber(d[1]||d[2]));date='';line=line.slice(d[0].length).replace(/^[\s:|]+/,'');if(!/^\d{1,2}[:時]/.test(line))continue}
+ if(d){day=String(dayNumber(d[1]||d[2]));date='';line=line.slice(d[0].length).replace(/^[\s:|]+/,'');if(!/^(?:\d{1,2}\s*[:時]|全日|全天|早上|日間|白天|上午|下午|晚上|中午|傍晚|清晨|夜晚)/.test(line))continue}
  const dt=line.match(/^(20\d{2})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})日?/);
- if(dt&&!/來源|查證|查证/.test(line)){const candidate=dateValue(dt[1],dt[2],dt[3]);if(candidate){date=candidate;day='';line=line.slice(dt[0].length).replace(/^[\s|,\t:]+/,'');if(!line||/^[（(]?(星期|週|周)/.test(line))continue}}
- const prefix=line.match(/^((?:[01]?\d|2[0-3])[:時][0-5]\d(?:分)?(?:\s*[–—~～→\/／或-]\s*(?:[01]?\d|2[0-3])[:時][0-5]\d(?:分)?)?(?:\s*[前後后])?)/);
+ if(dt&&!/來源|查證|查证/.test(line)){date=dateValue(dt[1],dt[2],dt[3]);day='';line=line.slice(dt[0].length).replace(/^[\s|,\t:]+/,'');if(!line||/^[（(]?(星期|週|周)/.test(line))continue}
+ line=normalizeClockText(line);
+ const prefix=line.match(/^((?:[01]?\d|2[0-3])[:時][0-5]\d(?:分)?(?:\s*[–—~～→\/／或至到-]\s*(?:[01]?\d|2[0-3])[:時][0-5]\d(?:分)?)?(?:\s*[前後后])?)/);
  const period=line.match(/^(傍晚至晚上|全日|全天|日間|白天|凌晨|清晨|早上|早晨|上午|中午|午後|午后|下午|傍晚|黃昏|黄昏|晚上|夜晚|晚間|晚间|深夜)\s*/);
  const timeCell=prefix?.[0]||period?.[0]||'';
  const timing=parseTime(timeCell);
@@ -52,10 +53,14 @@ export function itineraryMetadata(text:string):{destination:string;choices:DateC
  }
  return {destination,choices};
 }
-export function ticketKind(title:string):TicketKind|''{if(/航班|機場|机场|飛機|飞机|飛往|飞往|起飛|起飞|登機|登机|航空|flight|airport|airlines?|\b(?:CX|UO|HX|JL|NH|MM|TR|KE|OZ|CI|BR|SQ|TG|AK|FD|VJ|MU|CA|CZ|HO|9C|ZH|7C|LJ|TW|IT|GK|BX)\s?\d{2,4}\b/i.test(title))return 'flight';if(/高鐵|高铁|新幹線|新干线|shinkansen|HSR|KTX|動車|动车|G\d{2,4}\b/i.test(title))return 'high-speed';if(/火車|火车|列車|列车|鐵路|铁路|\bJR\b|\btrain\b|\brail(?:way)?\b|特急|急行|Express/i.test(title))return 'train';return ''}
+const localRide=/的士|計程車|出租車|出租车|地鐵|地铁|巴士|接機|送機|接机|送机|機場快[線綫]|机场快线|airport express|shuttle bus|taxi/i;
+export function ticketKind(title:string):TicketKind|''{
+ if(localRide.test(title)&&!/航班|飛往|飞往|起飛|起飞|\b[A-Z]{2}\s?\d{2,4}\b|高鐵|高铁|新幹線/i.test(title))return '';
+ if(/航班|機場|机场|飛機|飞机|飛往|飞往|起飛|起飞|登機|登机|航空|flight|airport|airlines?|\b(?:CX|UO|HX|JL|NH|MM|TR|KE|OZ|CI|BR|SQ|TG|AK|FD|VJ|MU|CA|CZ|HO|9C|ZH|7C|LJ|TW|IT|GK|BX)\s?\d{2,4}\b/i.test(title))return 'flight';if(/高鐵|高铁|新幹線|新干线|shinkansen|HSR|KTX|動車|动车|G\d{2,4}\b/i.test(title))return 'high-speed';if(/火車|火车|列車|列车|鐵路|铁路|\bJR\b|\btrain\b|\brail(?:way)?\b|特急|急行|Express/i.test(title))return 'train';return ''}
 export function flightNumber(title:string){return title.match(/\b([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{2,4})\b/)?.slice(1).join('')||''}
 export function classify(title:string){if(/採購|手信/.test(title))return '購物';
  if(/美食探店/.test(title))return '美食';
+ if(localRide.test(title))return '交通';
  if(/包車|包车|拼車|拼车|接站|送站|大巴/.test(title)||ticketKind(title))return '交通';
  if(/退房|辦理入住/.test(title))return '酒店';
  if(/滑雪|滑冰/.test(title))return '活動';
@@ -92,9 +97,26 @@ export function transportTotal(text:string):{total:number;currency:string;label:
  return null}
 const periods:[RegExp,string][]=[[/日間|白天/,'10:00'],[/凌晨/,'05:00'],[/清晨|早上|早晨|朝早/,'08:00'],[/上午/,'09:00'],[/中午|午間|午间/,'12:00'],[/午後|午后|下午/,'14:00'],[/傍晚|黃昏|黄昏/,'18:00'],[/晚上|夜晚|晚間|晚间|入夜/,'20:00'],[/深夜|宵夜/,'22:00']];
 function periodTime(value:string){return periods.find(([p])=>p.test(value))?.[1]||''}
+function meridiem(hour:number,period:string){
+ if(hour>12||hour===0)return hour;
+ if(/am|上午|早上/i.test(period))return hour%12;
+ return hour%12+12;
+}
+function normalizeClockText(value:string){
+ return value.replace(/(\d{1,2})\s*[:：]\s*([0-5]\d)/g,'$1:$2')
+  .replace(/(上午|下午|晚上|早上|中午)\s*(\d{1,2}):([0-5]\d)/g,(_,p,h,m)=>meridiem(Number(h),p)+':'+m)
+  .replace(/(\d{1,2}):([0-5]\d)\s*(am|pm)\b/gi,(_,h,m,p)=>meridiem(Number(h),p)+':'+m);
+}
 function parseTime(value:string){
+ // A numeric Excel time can arrive as a fraction of a day. Only read it
+ // inside a time column, never as a free-standing amount or a day number.
+ if(/^0\.\d+$/.test(value)){
+  const n=Math.round(Number(value)*1440);
+  if(n<1440)value=String(Math.floor(n/60))+':'+String(n%60).padStart(2,'0');
+ }
+ value=normalizeClockText(value);
  const timeCell=value.replace(/：|時/g,':');const times=[...timeCell.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)/g)].map(t=>`${t[1].padStart(2,'0')}:${t[2]}`);
- const alternative=times.length>1&&/[／/或]/.test(timeCell);const range=times.length===2&&/[–—~～→-]/.test(timeCell);
+ const alternative=times.length>1&&/[／/或]/.test(timeCell);const range=times.length===2&&/[–—~～→至到-]/.test(timeCell);
  const guess=!times.length?periodTime(value):'';
  return {time:alternative?'':times[0]||guess,end:range?times[1]:'',timeOptions:alternative?times:undefined,hint:alternative?'有多個時間選項，請揀一個。':guess?`原文只寫「${value.trim()}」，已暫定 ${guess}，請核對。`:!times.length?`原文寫「${value||'未提供時間'}」，請補一個開始時間。`:/前|後|后/.test(timeCell)?`原文寫「${value}」，請核對呢個時間限制。`:''};
 }
@@ -124,22 +146,46 @@ function parseItineraryRows(text:string,source:string):ImportRow[]{
   if(text.split('\n').some(l=>columns(l.split('\t'))))text='[[TABLE]]\n'+text+'\n[[/TABLE]]';
   else return parsePlainItinerary(text,source);
  }
- const rows:ImportRow[]=[];let day='',inTable=false,cols:ReturnType<typeof columns>=null;
+ const rows:ImportRow[]=[];let day='',carryDay='',carryDate='',inTable=false,cols:ReturnType<typeof columns>=null;
  for(const raw of text.split('\n')){const line=raw.trim();
-  if(line==='[[TABLE]]'){inTable=true;cols=null;continue}
+  if(line==='[[TABLE]]'){inTable=true;cols=null;carryDay=carryDate='';continue}
   if(line==='[[/TABLE]]'){inTable=false;cols=null;continue}
   const d=line.match(/^(?:第\s*([0-9一二三四五六七八九十兩]+)\s*[天日]|Day\s*(\d+))(?:\s|[（(:：]|$)/i);
-  if(d&&raw.split('\t').slice(1).every(c=>!c.trim())){day=String(dayNumber(d[1]||d[2]));continue}
-  if(!inTable)continue;
-  const cells=raw.split('\t').map(c=>c.trim());const header=columns(cells);if(header){cols=header;continue}
+  if(d&&raw.split('\t').slice(1).every(c=>!c.trim())){
+   day=String(dayNumber(d[1]||d[2]));carryDate=carryDay='';
+   if(!inTable){
+    const sameLine=parsePlainItinerary(line,source).find(r=>r.include);
+    if(sameLine)rows.push({...sameLine,id:source+'-'+rows.length});
+   }
+   continue;
+  }
+  if(!inTable){
+   // A DOCX can mix paragraphs with itinerary tables. Only keep timed
+   // paragraphs under a day heading, never page titles or comparison text.
+   if(day&&/^(?:\d{1,2}\s*[:：時]\s*\d{2}|[一-龥]{2,5}\s*(?:[:：]|\d{1,2}[:：時]\d{2}))/.test(line)){
+    const activity=parsePlainItinerary(line,source).find(r=>r.include);
+    if(activity)rows.push({...activity,day:activity.date?'':day,id:source+'-'+rows.length});
+   }
+   continue;
+  }
+  const cells=raw.split('\t').map(c=>c.trim());const header=columns(cells);if(header){cols=header;carryDay=carryDate='';continue}
   if(!cols||!cells[cols.title]||cells.length<2)continue;
   const value=(index:number)=>index<0?'':cells[index]||'';
-  const title=value(cols.title);const timing=parseTime(value(cols.time));
-  if(cols.end>=0)timing.end=parseTime(value(cols.end)).time;
-  const explicitDay=value(cols.day).replace(/^(?:Day\s*|第\s*)/i,'').replace(/[日天]$/,'');const rowDay=explicitDay?String(dayNumber(explicitDay)):day;
-  const rawDate=value(cols.date);const dm=rawDate.match(/^(20\d{2})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})日?$/);const date=dm?dateValue(dm[1],dm[2],dm[3]):'';
+  const title=value(cols.title);
+  const allDay=/^(?:全日|全天|all[ -]?day)$/i.test(value(cols.time));
+  const timing=parseTime(value(cols.time));
+  if(allDay)timing.hint='全日活動，唔需要填時間。';
+  if(cols.end>=0&&value(cols.end)&&timing.time)timing.end=parseTime(value(cols.end)).time;
+  const explicitDay=value(cols.day).replace(/^(?:Day\s*|第\s*)/i,'').replace(/[日天]$/,'');let rowDay=explicitDay?String(dayNumber(explicitDay)):day;
+  const rawDate=value(cols.date);const dm=rawDate.match(/^(20\d{2})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})日?$/);let date=dm?dateValue(dm[1],dm[2],dm[3]):'';
+  if(rawDate||explicitDay){
+   carryDate=date;carryDay=explicitDay?rowDay:'';
+   if(rawDate&&!date&&!explicitDay)rowDay='';
+  }else if(cols.date>=0||cols.day>=0){
+   date=carryDate;rowDay=carryDay||day;
+  }
   const inferredPlace=title.replace(/（[\s\S]*|\([\s\S]*/,'').replace(/^(?:晚餐|午餐|早餐)[：:]?/,'').trim();
-  rows.push({id:`${source}-${rows.length}`,day:date?'':rowDay,date,...timing,title,place:cols.place>=0?value(cols.place):/交通|酒店/.test(classify(title))?'':inferredPlace,kind:classify(title),ticket:ticketKind(title),source:raw,include:true,hint:[timing.hint,rawDate&&!date?'日期格式未能確認，請自行填寫日期。':''].filter(Boolean).join(' ')});
+  rows.push({id:`${source}-${rows.length}`,day:date?'':rowDay,date,...timing,timing:allDay?'allDay':undefined,title,place:cols.place>=0?value(cols.place):/交通|酒店/.test(classify(title))?'':inferredPlace,kind:classify(title),ticket:ticketKind(title),source:raw,include:true,hint:[timing.hint,rawDate&&!date?'日期格式未能確認，請自行填寫日期。':''].filter(Boolean).join(' ')});
  }
  if(!rows.length){const outside=text.replace(/\[\[TABLE\]\][\s\S]*?\[\[\/TABLE\]\]/g,'');return parsePlainItinerary(outside,source)}
  return rows;
@@ -149,9 +195,12 @@ function parseItineraryRows(text:string,source:string):ImportRow[]{
 // is recognisable, retaining the full sentence as evidence on each stop.
 export function parseItinerary(text:string,source:string):ImportRow[]{
  const detailed=text.match(/(?:^|\n)(?:[一二三四五六七八九十]+、)?每日詳細行程\s*\n([\s\S]*?)(?=\n[一二三四五六七八九十]+、|$)/);
- const rows=basicRows(detailed?.[1]||text,source);
+ const input=(detailed?.[1]||text).replace(/^\uFEFF/,'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));
+ const rows=input.includes('[[SHEET]]\n')?
+  input.split('[[SHEET]]\n').flatMap((sheet,i)=>basicRows(sheet,source+'-sheet'+i)):basicRows(input,source);
  return rows.flatMap((row):ImportRow[]=>{
   const r={...row};
+  if(!r.time)r.end='';
   if(!r.timing&&r.hint?.includes('暫定'))r.timing='suggested';
   if(!r.time&&!r.timing)r.timing='pending';
   const option=r.source.match(/^(?:返程)?方案\s*([A-Z])[^：:]*[：:](.+)/);
@@ -160,6 +209,7 @@ export function parseItinerary(text:string,source:string):ImportRow[]{
    const description=option[2].split(/[；。]/)[0].trim();
    return [{...r,include:false,title:label||description,detail:label?description:r.detail,option:option[1],hint:'備選方案，揀選後先加入。',kind:'活動'}];
   }
+  if(r.source.includes('\t')&&r.ticket&&!r.place)r.place=ticketDetails(r.original||r.title,r.ticket).to;
   if(!r.include||r.source.includes('\t')||r.place)return [r];
   const body=r.source.replace(/^[^：:]{1,8}[：:]/,'').replace(/[（(][^）)]*[）)]/g,'');
   const clean=(v:string)=>v.trim().replace(/^(?:輕鬆逛|逛|步行至|參觀|遊|打卡|於|前往|可安排|抵達)/,'').replace(/[。；]+$/,'');

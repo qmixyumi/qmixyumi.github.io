@@ -62,10 +62,74 @@ const original=[{title:'參觀公園',place:'',source:'上午：參觀中央公�
 const proposal={index:0,title:'中央公園',place:'中央公園',kind:'景點',question:''};
 const json=items=>JSON.stringify({items});
 assert.equal(parseProposals(json([proposal]),original,[0])[0].place,'中央公園');
-assert.equal(parseProposals(json([{...proposal,index:5}]),original,[0]).length,0);
+assert.throws(()=>parseProposals(json([{...proposal,index:5}]),original,[0]));
 assert.equal(parseProposals(json([{...proposal,place:'虛構位置'}]),original,[0])[0].place,'');
 assert.throws(()=>parseProposals('bad json',original,[0]));
 const {extractExtras}=await load('app/import-extras.ts');
 const travel=extractExtras('Day 1\n住宿：甲旅館\nDay 2\n住宿：甲旅館\nDay 3\n住宿：乙旅館\n六、出發前待確認事項\n· 確認接站');
 assert.deepEqual(travel.stays.map(s=>s.nights),[2,1]);
 assert.deepEqual(travel.checks,['確認接站']);
+
+{
+ const {nextAvailable,calendarDate}=await load('app/schedule.ts');
+ const base={day:1,time:'09:00',end:'',minutes:0};
+ assert.deepEqual(nextAvailable([base],1),{time:'09:45',end:'10:45'});
+ assert.equal(nextAvailable([{...base,minutes:17}],1).time,'10:15');
+ assert.equal(nextAvailable([{...base,end:'10:00'}],1).time,'10:00');
+ assert.equal(nextAvailable([{...base,minutes:120},{...base,time:'10:00'}],1).time,'11:45');
+ assert.equal(nextAvailable([{...base,time:'23:30'}],1).time,'');
+ assert.equal(nextAvailable([{...base,day:2},{...base,deletedAt:'x'},{...base,status:'取消'},{...base,time:''}],1).time,'09:00');
+ assert.equal(calendarDate('2026-12-29','2027-01'),'2027-01-01');
+ assert.equal(calendarDate('2026-12-29','2026-12'),'2026-12-29');
+}
+{
+ const {startReview}=await load('app/ai-review.ts');
+ const input=[{...original[0],include:true}];
+ const initial=structuredClone(input);
+ const simulate=()=>{
+  const results=[];
+  const worker={terminated:0,terminate(){this.terminated++},postMessage(){}};
+  const cancel=startReview(worker,input,()=>{},(items,note)=>results.push({items,note}),10);
+  return {worker,results,cancel};
+ };
+ for(const kind of ['onerror','onmessageerror','onmessage']){
+  const {worker,results}=simulate();
+  worker[kind]({data:{results:[null]}});
+  worker.onmessage({data:{results:[proposal]}});
+  assert.equal(results.length,1);
+  assert.equal(results[0].items.length,0);
+  assert.equal(worker.terminated,1);
+ }
+ const stopped=simulate();stopped.cancel();stopped.worker.onmessage({data:{results:[proposal]}});
+ assert.equal(stopped.results.length,0);
+ const timeout=simulate();
+ await new Promise(resolve=>setTimeout(resolve,30));
+ assert.match(timeout.results[0].note,/太耐/);
+ const retry=simulate();retry.worker.onmessage({data:{results:[proposal],partial:true}});
+ assert.equal(retry.results[0].items.length,1);assert.match(retry.results[0].note,/中途/);
+ assert.deepEqual(input,initial);
+}
+{
+ const {linkedSchedule}=await load('app/ticket-link.ts');
+ const parser=await load('app/import-parser.ts');
+ const parserJS=ts.transpileModule(await readFile('app/import-parser.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const {rowsToExtras}=await load('app/new-trip.tsx',parserJS+'\nconst uid=()=>crypto.randomUUID();\n');
+ const rows=parser.parseItinerary('Day 1\n上午 高鐵 G111 往東站\n10:00 公園\n12:00 高鐵 G112 往西站','doc');
+ const stops=rows.map((r,i)=>({...r,id:'stop-'+i,day:1}));
+ const {tickets}=rowsToExtras(rows,'2026-12-31',false,'',stops);
+ assert.equal(tickets.length,1);assert.equal(tickets[0].stopId,'stop-2');
+ const trip={start:'2026-12-31',end:'2027-01-02',stops,tickets};
+ const ticket=tickets[0];
+ assert.equal(linkedSchedule(trip,ticket),null);
+ ticket.departure='2027-01-01T09:00';ticket.arrival='2027-01-01T11:05';
+ assert.ok(tripWarnings(trip).some(w=>w.ids.includes(ticket.id)&&w.ids.includes('stop-2')));
+ assert.equal(linkedSchedule(trip,{...ticket,stopId:undefined}),null);
+ assert.equal(linkedSchedule(trip,{...ticket,arrival:'2027-01-02T02:00'}).patch.end,'');
+ assert.equal(linkedSchedule(trip,{...ticket,departure:'2027-01-03T09:00'}).patch,undefined);
+ stops[2].locked=true;assert.equal(linkedSchedule(trip,ticket).patch,undefined);stops[2].locked=false;
+ Object.assign(stops[2],linkedSchedule(trip,ticket).patch);
+ assert.deepEqual([stops[2].day,stops[2].time,stops[2].end],[2,'09:00','11:05']);
+ assert.equal(linkedSchedule(trip,ticket),null);
+ stops[2].deletedAt='deleted';assert.equal(linkedSchedule(trip,ticket).patch,undefined);
+}
+console.log('PASS: next slot, month rollover, AI failure and retry, ticket links and protected stops.');

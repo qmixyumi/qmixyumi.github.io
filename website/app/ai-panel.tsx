@@ -1,38 +1,33 @@
 import {useEffect,useRef,useState} from 'react';
 import type {ImportRow} from './import-parser';
-import type {Proposal} from './ai-review';
+import {startReview,reviewInput,type Proposal} from './ai-review';
 
 export function AIReview({rows,apply}:{rows:ImportRow[];apply:(rows:ImportRow[])=>void}){
- const worker=useRef<Worker|null>(null);
+ const cancel=useRef<(()=>void)|null>(null);
  const [progress,setProgress]=useState('');
  const [message,setMessage]=useState('');
  const [proposals,setProposals]=useState<Proposal[]>([]);
  useEffect(()=>{
   setProposals([]);setProgress('');setMessage('');
-  return ()=>{worker.current?.terminate();worker.current=null};
+  return ()=>{cancel.current?.();cancel.current=null};
  },[rows]);
  function stop(note:string){
-  worker.current?.terminate();worker.current=null;setMessage(note);setProgress('');
+  cancel.current?.();cancel.current=null;setMessage(note);setProgress('');
  }
  function run(){
+  if(!reviewInput(rows).length)return stop('請先揀要整理嘅行程。');
   if(!('gpu' in navigator))return stop('呢部裝置未支援 WebGPU，可以繼續用一般整理。');
   setProposals([]);setProgress('準備本機模型…');setMessage('');
   try{
    const w=new Worker(new URL('./ai-worker.ts',import.meta.url),{type:'module'});
-   worker.current=w;
-   w.onerror=()=>stop('模型未能啟動，請檢查連線同 WebGPU 支援。');
-   w.onmessage=({data})=>{
-    if(w!==worker.current)return;
-    if(data.progress)setProgress(data.progress);
-    else if(data.error)stop(data.error);
-    else{setProposals(data.results);stop(data.results.length?'請對照原文，勾選想套用嘅建議。':'暫時冇額外建議。')}
-   };
-   w.postMessage(rows);
+   cancel.current=startReview(w,rows,setProgress,(results,note)=>{
+    setProposals(results);setMessage(note);setProgress('');cancel.current=null;
+   });
   }catch{stop('裝置未能啟動本機 AI。')}
  }
  return <details className="planner-edit">
   <summary>AI 智能整理（選用）</summary>
-  <p>本機 Qwen2.5 會核對已選行程同備選方案嘅名稱、地點及分類，列出要確認嘅問題。首次需下載約 1 GB 模型，建議用 Wi-Fi，需要支援 WebGPU。修改預覽會取消今次分析。</p>
+  <p>本機 Qwen2.5 會核對已選行程同備選方案嘅名稱、地點及分類，列出要確認嘅問題。首次需下載約 1 GB 模型，建議用 Wi-Fi，需要支援 WebGPU。修改預覽會取消今次分析。分析失敗都可以用原本預覽繼續建立旅程。</p>
   <button type="button" className="secondary" onClick={progress?()=>stop('已取消'):run}>{progress?'取消分析':'下載或啟動模型並分析'}</button>
   <p role="status">{progress||message}</p>
   {proposals.map(p=><label className="check-row" key={p.index}>

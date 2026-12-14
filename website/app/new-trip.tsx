@@ -17,7 +17,7 @@ const cleanName=(t:string)=>t.replace(/[（(][\s\S]*$/,'').replace(/^(?:入住|�
 const hotelName=/酒店|飯店|饭店|賓館|宾馆|旅館|旅馆|民宿|公寓|hotel|hostel|\binn\b|resort/i;
 const clock=(minutes:number)=>String(Math.floor(minutes%1440/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 /** Turns reviewed rows into tickets and atlas entries; text is the whole document, used for seats and fares noted outside the timetable. */
-export function rowsToExtras(picked:ImportRow[],start:string,addQuest:boolean,text=''){const day=(r:ImportRow,add=0)=>new Date(Date.parse(start)+(resolveDay(r,start)-1+add)*86400000).toISOString().slice(0,10);
+export function rowsToExtras(picked:ImportRow[],start:string,addQuest:boolean,text='',stops?:Stop[]){const day=(r:ImportRow,add=0)=>new Date(Date.parse(start)+(resolveDay(r,start)-1+add)*86400000).toISOString().slice(0,10);
  const tickets:Ticket[]=[];const unpriced:Ticket[]=[];
  for(const r of picked.filter(r=>r.kind==='交通'&&r.ticket&&r.time&&r.timing!=='suggested')){const d=ticketDetails(r.original||(r.detail?r.title+'（'+r.detail+'）':r.title),r.ticket as TicketKind),booked=bookingNote(d.number,text);
   const quote=/約.{0,10}[¥￥$]|[¥￥$]\s*\d+[-–—]/.test(r.source);
@@ -26,6 +26,12 @@ export function rowsToExtras(picked:ImportRow[],start:string,addQuest:boolean,te
   else if(d.minutes&&r.time){const m=Number(r.time.slice(0,2))*60+Number(r.time.slice(3))+d.minutes;arrival=day(r,Math.floor(m/1440))+'T'+clock(m);guessed=true}
   const zone=r.ticket!=='flight'&&/^[GDC]\d/.test(d.number)?'Asia/Shanghai':'';const gate=d.gate||booked.gate;
   const ticket:Ticket={id:uid(),type:r.ticket as Ticket['type'],from:d.from||tickets[tickets.length-1]?.to||'待確認',to:d.to,departure:day(r)+'T'+r.time,arrival,departureZone:zone,arrivalZone:zone,number:d.number,boarding:'',seat:d.seat||booked.seat,cabin:d.cabin||booked.cabin,currency:d.currency||'HKD',fare:quote?null:d.fare,note:[gate&&`${r.ticket==='flight'?'登機口':'檢票口'} ${gate}`,guessed&&'抵達時間按文件所寫車程推算，請核對',`由行程文件自動分類：${r.title}`,r.detail&&`備註：${r.detail}`].filter(Boolean).join('；').slice(0,500)};
+  const linked=stops?.[picked.indexOf(r)];
+  if(linked){
+   ticket.stopId=linked.id;
+   if(!linked.end&&arrival.startsWith(day(r)+'T')&&arrival>ticket.departure&&ticket.type!=='flight'&&!guessed)
+    linked.end=arrival.slice(11,16);
+  }
   tickets.push(ticket);if(ticket.fare===null)unpriced.push(ticket)}
  const total=transportTotal(text);
  if(total&&!/參考價|參考費用/.test(text)&&unpriced.length&&unpriced.length===tickets.length&&tickets.every(t=>t.type!=='flight')){const share=Math.round(total.total/unpriced.length*100)/100;for(const t of unpriced){t.fare=share;t.currency=total.currency;t.note=(`票價由文件「${total.label}」平均分做 ${unpriced.length} 程，請按訂單核對；`+t.note).slice(0,500)}}
@@ -68,7 +74,7 @@ const [draftFailed,setDraftFailed]=useState(false);
  if(patch.timing==='allDay')patch.time='';else if('time' in patch){patch.timing=patch.time?'fixed':'pending';patch.hint='';if(!patch.time)patch.end=''}
  setRows(rs=>rs.map(r=>r.id===id?{...r,...patch}:r));setReviewed(false)}
  async function submit(e:FormEvent){e.preventDefault();setError('');if(!start||!end||total<1||total>366)return setError('請填有效旅程日期，最長 366 日。');if((files.length||rows.length)&&(!parsed||!reviewed))return setError('請先完成整理並核對預覽。');if(into&&!files.length&&!rows.length)return setError('請先選擇行程檔案。');if((files.length||rows.length)&&!picked.length)return setError('請選擇至少一個項目，或清空所選附件後建立空白旅程。');for(const r of picked){const d=resolveDay(r,start);if(!Number.isInteger(d)||d<1||d>total)return setError(`「${r.title}」嘅日期／Day 超出旅程範圍，請修正。`);if(!r.title.trim()||r.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time))return setError('請補齊已選行程名稱或修正時間。');if(r.end&&r.end<r.time)return setError(`「${r.title}」結束時間早過開始；跨日班次請用交通票券記錄。`)}
- setBusy(true);try{const attachments=await keepFiles(files);const extras=rowsToExtras(picked,start,addQuest,raw);const stops:Stop[]=picked.map(r=>({id:uid(),day:resolveDay(r,start),time:r.time,timing:r.timing||(!r.time?'pending':undefined),end:r.time?r.end:'',title:r.title.trim(),place:r.place,kind:r.kind,note:(r.detail?.trim()?r.detail.trim()+'\n\n':'')+'文件匯入，已經使用者核對。\n原文：'+r.source,status:'已安排',travel:'步行',minutes:0,rating:{QMI:null,YUMI:null}}));if(addPlans)addShots(picked,stops,uid);
+ setBusy(true);try{const attachments=await keepFiles(files);const stops:Stop[]=picked.map(r=>({id:uid(),day:resolveDay(r,start),time:r.time,timing:r.timing||(!r.time?'pending':undefined),end:r.time?r.end:'',title:r.title.trim(),place:r.place,kind:r.kind,note:(r.detail?.trim()?r.detail.trim()+'\n\n':'')+'文件匯入，已經使用者核對。\n原文：'+r.source,status:'已安排',travel:'步行',minutes:0,rating:{QMI:null,YUMI:null}}));const extras=rowsToExtras(picked,start,addQuest,raw,stops);if(addPlans)addShots(picked,stops,uid);
  const stays=addPlans?plans.stays.filter(s=>s.day<=total).map(s=>({...s,place:stayEdits[s.day]||s.place})):[];
  const quotes=addPlans?plans.quotes:[];
  const checks=addPlans?plans.checks.map(title=>({id:uid(),title,done:false})):[];

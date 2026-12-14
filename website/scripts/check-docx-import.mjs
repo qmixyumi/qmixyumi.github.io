@@ -31,7 +31,9 @@ if(process.argv[2]){
  const text=docxStructuredText(value);const result=parseItinerary(text,'docx');const meta=itineraryMetadata(text);
  assert.equal(result.length,16);assert.deepEqual(['1','2','3'].map(d=>result.filter(r=>r.day===d).length),[5,5,6]);
  assert.equal(meta.destination,'湖南長沙');assert.deepEqual(meta.choices,[{start:'2026-11-20',end:'2026-11-22'},{start:'2026-11-27',end:'2026-11-29'}]);
- assert.equal(result.filter(r=>!r.time).length,3);assert.deepEqual(result[0].timeOptions,['09:02','09:18']);
+ assert.deepEqual(result.filter(r=>!r.time).map(r=>r.id),[result[0].id]);
+ assert.deepEqual(result.filter(r=>r.timing==='suggested').map(r=>r.time),['14:00','20:00']);
+ assert.deepEqual(result[0].timeOptions,['09:02','09:18']);
  assert.ok(result.every(r=>!r.date&&resolveDay(r,'2026-11-20')>=1&&resolveDay(r,'2026-11-20')<=3));
  const park=result.find(r=>r.title.includes('長沙世界之窗'));assert.equal(park.time,'09:30');assert.equal(park.end,'15:30');
  const checkout=result.find(r=>r.title.includes('退房'));assert.equal(checkout.time,'08:30');assert.equal(checkout.end,'');
@@ -68,3 +70,19 @@ const options=parseItinerary('Day 2\n返程方案 A（先食飯）：午飯後�
 assert.deepEqual(options.map(r=>r.title),['先食飯','先返程']);
 assert.ok(options.every(r=>!r.include));
 assert.equal(options[0].detail,'午飯後，乘車返程');
+
+const afternoon=parseItinerary('Day 1\n1:30 PM - 2:30 PM Museum','txt')[0];
+assert.deepEqual([afternoon.time,afternoon.end,afternoon.title],['13:30','14:30','Museum']);
+const dated=parseItinerary(csvText('日期,開始時間,結束時間,名稱\n2026-12-31,0.375,,散步\n,1:30 PM,2:30 PM,午餐\n2027-01-01,全日,,展覽\n2027-02-30,10:00,,待確認'),'csv');
+assert.deepEqual(dated.map(r=>[r.date,r.time,r.end]),[
+ ['2026-12-31','09:00',''],['2026-12-31','13:30','14:30'],['2027-01-01','',''],['','10:00','']
+]);
+assert.equal(dated[2].timing,'allDay');
+const sheetsText='Day\t時間\t名稱\n1\t09:00\tA\n\t10:00\tB\n[[SHEET]]\nDay\t時間\t名稱\n\t11:00\tC';
+assert.deepEqual(parseItinerary(sheetsText,'xlsx').map(r=>r.day),['1','1','']);
+const mixed=parseItinerary('Day 1\n上午先逛街再吃飯。\n09:00 商店\n[[TABLE]]\n時間\t安排\n12:00\t午餐\n[[/TABLE]]\nDay 2\n下午 ３：００ 博物館','doc');
+assert.deepEqual(mixed.map(r=>[r.day,r.time]),[['1','09:00'],['1','12:00'],['2','15:00']]);
+const OCR=parseItinerary('第１天 上午 ９：３０ 搭的士去機場\n１３ : ４５ 至 １４ : ３０ 巴士去機場\nDay 2\n08:00 高鐵 G123 往西站','ocr');
+assert.deepEqual(OCR.map(r=>[r.time,r.end,r.ticket]),[['09:30','',''],['13:45','14:30',''],['08:00','','high-speed']]);
+assert.equal(parseItinerary('Day 1\n09:00 公園\n2026-02-30\n12:00 午餐','txt')[1].day,'');
+console.log('PASS: mixed DOCX, day boundaries, OCR spacing, Excel times, AM/PM, ground transport and invalid dates.');

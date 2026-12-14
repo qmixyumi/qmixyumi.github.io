@@ -28,3 +28,23 @@ export function moveTime(s:Stop,time:string){
  if(end>=1440||end<minutes(time))return null;
  return {time,end:s.end?clock(end):'',timing:'fixed' as const};
 }
+
+// Match the 45-minute placeholder drawn by DayRibbon, without inventing an end
+// on the saved stop. A later start need not be the last stop to finish.
+export function nextAvailable(stops:Stop[],day:number){
+ let latest=0;
+ for(const s of stops){
+  if(s.day!==day||!s.time||s.deletedAt||s.status==='取消')continue;
+  const start=minutes(s.time);
+  const end=s.end?minutes(s.end):start+45;
+  if(end<start)return {time:'',end:''};
+  latest=Math.max(latest,(end===start?start+45:end)+Math.max(0,s.minutes||0));
+ }
+ const time=latest?Math.ceil(latest/15)*15:540;
+ return time>22*60?{time:'',end:''}:{time:clock(time),end:clock(time+60)};
+}
+
+export function calendarDate(start:string,month:string){
+ const first=month+'-01';
+ return month===start.slice(0,7)?start:first;
+}

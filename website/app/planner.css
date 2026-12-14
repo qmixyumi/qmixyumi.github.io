@@ -12,3 +12,15 @@
  .app .new-trip-form .modal-actions{position:sticky;bottom:0;z-index:3;background:var(--paper,#fff9e8);padding:10px}
  .app .day-review .form-grid {grid-template-columns:1fr}
 }
+
+.planner {margin-top:20px;min-width:0}
+.planner-nav,.planner-stop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0}
+.planner-stop{border-bottom:1px solid #8f885a70;padding-bottom:8px}
+.planner-stop button:first-child{text-align:left;overflow-wrap:anywhere;flex:1}
+.planner-stop time{font-weight:700;font-variant-numeric:tabular-nums}
+.planner-week{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(215px,1fr);gap:12px;overflow:auto;scroll-snap-type:x proximity}
+.planner-week article,.planner-edit{border:1px solid #94866488;padding:14px;border-radius:10px;margin-top:12px;scroll-snap-align:start}
+.planner-edit{display:grid;gap:12px}
+.planner-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
+.planner-times button{justify-content:center}
+.panel:has(.planner[data-mode="每週"],.planner[data-mode="時間軸"])>.calendar{display:none}

@@ -49,3 +49,10 @@ console.log('PASS: full demo trip, multi-photo diary validation, private-safe sh
  t.stops[0].day=2;assert.equal(validData(d),false,'live stops must still fit dates');
 }
 console.log('PASS: shortened trip backups preserve recycled stops; restore validates replacement day.');
+const {shiftLater,moveTime}=await load('app/schedule.ts');
+const sample=[{id:'a',time:'10:00',end:'11:00',minutes:15},{id:'b',time:'11:00',end:'12:00',minutes:0}];
+assert.deepEqual(shiftLater(sample).changes.get('b'),{time:'11:15',end:'12:15'});
+assert.equal(moveTime(sample[1],'23:30'),null);
+assert.ok(shiftLater([sample[0],{...sample[1],locked:true}]).error);
+assert.ok(shiftLater([sample[0],{...sample[1],kind:'交通'}]).error);
+assert.equal(shiftLater([{...sample[0],minutes:0},sample[1]]).changes.size,0);

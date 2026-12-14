@@ -1,3 +1,4 @@
+import {stopTime} from './model';
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {Copy,Share2,Navigation,X} from 'lucide-react';
@@ -13,7 +14,7 @@ export type SharedPlan={v:1;name:string;dest:string;start:string;end:string;zone
 const ticketLabel:Record<string,string>={flight:'✈ 飛機',train:'🚆 火車','high-speed':'🚄 高鐵'};
 export type ShareOptions={notes?:boolean};
 export function planOf(trip:Trip,opt:ShareOptions={}):SharedPlan{
- const stops=trip.stops.filter(s=>!s.deletedAt&&s.status!=='取消').sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time)).map(s=>({d:s.day,t:s.time,e:s.end||'',n:s.title,k:s.kind,p:s.place||'',o:opt.notes?s.note||'':'',b:opt.notes?s.planB||'':'',...(typeof s.lat==='number'&&typeof s.lng==='number'?{la:Math.round(s.lat*1e5)/1e5,ln:Math.round(s.lng*1e5)/1e5}:{})}));
+ const stops=trip.stops.filter(s=>!s.deletedAt&&s.status!=='取消').sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time)).map(s=>({d:s.day,t:stopTime(s),e:s.end||'',n:s.title,k:s.kind,p:s.place||'',o:opt.notes?s.note||'':'',b:opt.notes?s.planB||'':'',...(typeof s.lat==='number'&&typeof s.lng==='number'?{la:Math.round(s.lat*1e5)/1e5,ln:Math.round(s.lng*1e5)/1e5}:{})}));
  const tickets=(trip.tickets||[]).filter(t=>!t.deletedAt).map(t=>({y:t.type,f:t.from,to:t.to,dep:t.departure,arr:t.arrival,no:t.number}));
  return {v:1,name:trip.name,dest:trip.destination,start:trip.start,end:trip.end,zone:trip.timezone||'',stops,tickets,at:new Date().toISOString().slice(0,10)};
 }

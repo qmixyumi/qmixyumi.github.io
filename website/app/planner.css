@@ -1,0 +1,14 @@
+.day-review section {margin:1rem 0; border-top:1px solid #95845670}
+.day-review h4 {margin:.8rem 0 .25rem}
+.review-line {display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
+.review-line>input {margin-top:14px}
+.review-line summary {cursor:pointer;padding:10px 0;line-height:1.6;overflow-wrap:anywhere}
+.review-line small {display:inline-block;font:inherit;font-size:.9em}
+.review-line .import-row {padding:10px}
+.app .import-grid:has(.day-review) {grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+@media(max-width:850px){
+ .app .import-grid:has(.day-review){grid-template-columns:minmax(0,1fr)}
+ .app .import-grid:has(.day-review) .dropzone {padding:10px;min-height:auto}
+ .app .new-trip-form .modal-actions{position:sticky;bottom:0;z-index:3;background:var(--paper,#fff9e8);padding:10px}
+ .app .day-review .form-grid {grid-template-columns:1fr}
+}

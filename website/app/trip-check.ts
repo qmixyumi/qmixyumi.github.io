@@ -6,7 +6,7 @@ const days=(t:Trip)=>Math.round((Date.parse(t.end)-Date.parse(t.start))/86400000
 /** Time clashes, not enough travel time and doubtful overnight dates, so they show before the trip, not on the day. */
 export function tripWarnings(trip:Trip):TripWarning[]{
  const out:TripWarning[]=[];
- const live=trip.stops.filter(s=>!s.deletedAt&&s.status!=='取消');
+ const live=trip.stops.filter(s=>!!s.time&&!s.deletedAt&&s.status!=='取消');
  for(let d=1;d<=days(trip);d++){
   const list=live.filter(s=>s.day===d).sort((a,b)=>a.time.localeCompare(b.time));
   list.forEach((a,i)=>{

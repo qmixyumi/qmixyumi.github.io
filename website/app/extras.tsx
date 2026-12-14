@@ -1,3 +1,4 @@
+import {stopTime} from './model';
 'use client';
 import {useState} from 'react';
 import {Share2,CalendarPlus,Copy} from 'lucide-react';
@@ -26,11 +27,11 @@ const stamp=(date:string,time:string)=>date.replace(/-/g,'')+'T'+time.replace(':
 export function tripCalendar(trip:Trip){
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//QMI x YUMI//Travel//ZH-HK','CALSCALE:GREGORIAN'];
  for(const s of trip.stops.filter(x=>!x.deletedAt&&x.status!=='取消')){const date=dateAt(trip,s.day);const end=s.end&&s.end>s.time?s.end:s.time;
-  lines.push('BEGIN:VEVENT','UID:'+s.id+'@qmixyumi.github.io','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+stamp(date,s.time),'DTEND:'+stamp(date,end===s.time?addHour(s.time):end),'SUMMARY:'+ics(s.title),...(s.place?['LOCATION:'+ics(s.place)]:[]),...(s.note||s.booking?['DESCRIPTION:'+ics([s.booking&&'預訂：'+s.booking,s.note].filter(Boolean).join('\n'))]:[]),'END:VEVENT');}
+  lines.push('BEGIN:VEVENT','UID:'+s.id+'@qmixyumi.github.io','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',...(s.time?['DTSTART:'+stamp(date,s.time),'DTEND:'+stamp(date,end===s.time?addHour(s.time):end)]:['DTSTART;VALUE=DATE:'+date.replace(/-/g,'')]),'SUMMARY:'+ics((s.timing==='pending'?'[時間未定] ':s.timing==='suggested'?'[暫定] ':'')+s.title),...(s.place?['LOCATION:'+ics(s.place)]:[]),...(s.note||s.booking?['DESCRIPTION:'+ics([s.booking&&'預訂：'+s.booking,s.note].filter(Boolean).join('\n'))]:[]),'END:VEVENT');}
  lines.push('END:VCALENDAR');return lines.join('\r\n');
 }
 function addHour(t:string){const [h,m]=t.split(':').map(Number);return String(Math.min(23,h+1)).padStart(2,'0')+':'+String(h>=23?59:m).padStart(2,'0')}
-export function dayText(trip:Trip,day:number,stops:Stop[]){return [`${trip.name} · DAY ${day} · ${dateAt(trip,day)}`,...stops.map(s=>`${s.time}${s.end?'–'+s.end:''}  ${kinds[s.kind]||''} ${s.title}${s.place?' @ '+s.place:''}`)].join('\n')}
+export function dayText(trip:Trip,day:number,stops:Stop[]){return [`${trip.name} · DAY ${day} · ${dateAt(trip,day)}`,...stops.map(s=>`${stopTime(s)}${s.end?'–'+s.end:''}  ${kinds[s.kind]||''} ${s.title}${s.place?' @ '+s.place:''}`)].join('\n')}
 
 function download(name:string,text:string,type:string){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 

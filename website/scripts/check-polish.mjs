@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const load=async(path,prefix='')=>{let code=ts.transpileModule(await readFile(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;code=prefix+code.replace(/^import .*$/gm,'').replace(/^export \{[^}]*\} from .*$/gm,'');return import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))};
-const {demo,validData}=await load('app/model.ts');
+const {demo,validData,stopTime}=await load('app/model.ts');
 const {tripWarnings}=await load('app/trip-check.ts');
-const {planOf,shareLink,readShared}=await load('app/share.tsx');
+const {planOf,shareLink,readShared}=await load('app/share.tsx',stopTime.toString());
 const {PACK_TEMPLATES}=await load('app/packing.tsx');
 // Full sample trip: valid, several days, spending, tickets, a diary page, coordinates and a time zone, and no false alarms.
 const d=demo(),t=d.trips[0];

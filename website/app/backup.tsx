@@ -91,7 +91,7 @@ type Prep={item:Item;state:'checking'|'ready'|'missing'|'busy'|'failed';reason?:
 export function OfflinePrep({data,trip,signedIn,located,total}:{data:Data;trip:Trip;signedIn:boolean;located:number;total:number}){
  const [rows,setRows]=useState<Prep[]>([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[zipBusy,setZipBusy]=useState('');
  const installed=typeof window!=='undefined'&&(window.matchMedia('(display-mode: standalone)').matches||!!navigator.serviceWorker?.controller);
- const key=trip.id+'|'+(trip.attachments||[]).length+'|'+(data.photos||[]).length;
+ const key=JSON.stringify([trip.id,...fileItems(data,[trip]).map(item=>item.ref.id)]);
  useEffect(()=>{let live=true;const items=fileItems(data,[trip]);setRows(items.map(item=>({item,state:'checking'})));
   void Promise.all(items.map(async item=>({item,state:(await localBlob(item.ref.id))?'ready':'missing'} as Prep))).then(r=>{if(live)setRows(r)});return()=>{live=false}},[key]);
  async function prepare(){setBusy(true);setMsg('');let ok=0,bad=0;for(const r of rows){if(r.state==='ready'){ok++;continue}setRows(rs=>rs.map(x=>x.item.ref.id===r.item.ref.id?{...x,state:'busy'}:x));
@@ -101,14 +101,14 @@ export function OfflinePrep({data,trip,signedIn,located,total}:{data:Data;trip:T
  const ready=rows.filter(r=>r.state==='ready').length;
  const checks:[boolean,string,string][]=[
   [installed,'網站已可離線開啟',installed?'已安裝或已載入離線版本':'用瀏覽器開一次網站，或者「加入主畫面」'],
-  [signedIn,'已登入同步',signedIn?'最新資料已同步落呢部裝置':'未登入：只有呢部裝置嘅資料'],
-  [!!rows.length&&ready===rows.length||!rows.length,'相片同附件原檔',rows.length?`${ready} / ${rows.length} 個已存喺呢部裝置`:'今次旅程未有附件'],
+  [ready===rows.length,'相片同附件原檔',rows.length?`${ready} / ${rows.length} 個已存喺呢部裝置`:'今次旅程未有附件'],
   [located===total,'地點已定位',`${located} / ${total} 個有座標；真實地圖底圖要網絡，離線可用示意圖`],
-  [(trip.tickets||[]).length>0,'交通票券',`${(trip.tickets||[]).length} 張，儲存喺旅程資料，離線都睇到`],
+  ...(trip.tickets?.length?[[true,'交通票券',`${(trip.tickets||[]).length} 張，儲存喺旅程資料，離線都睇到`] as [boolean,string,string]]:[]),
  ];
  return <section className="panel offline-prep"><div className="section-title"><div><h2>出發前離線準備</h2><p className="muted">一鍵將「{trip.name}」嘅相片同附件下載到呢部裝置，避免到現場先發現冇網讀唔到。</p></div><span className="tag">{checks.filter(c=>c[0]).length} / {checks.length} 已準備</span></div>
+  <p className="muted">{signedIn?'已登入，出發前記得核對最後同步時間。':'未登入，離線時可以用呢部裝置已儲存嘅資料。'}</p>
   <ul className="prep-list">{checks.map(([ok,title,sub])=><li key={title} className={ok?'ok':'todo'}>{ok?<CheckCircle size={17}/>:<AlertTriangle size={17}/>}<span><b>{title}</b><small>{sub}</small></span></li>)}</ul>
-  <div className="actions"><button className="primary" disabled={busy||!rows.length||ready===rows.length} onClick={prepare}><Download size={16}/>{busy?'下載中…':ready===rows.length&&rows.length?'全部已準備':`一鍵下載 ${rows.length-ready} 個原檔`}</button><button className="secondary" disabled={!!zipBusy} onClick={zipTrip}>{zipBusy||'下載今次旅程離線包 ZIP'}</button></div>
+  <div className="actions"><button className="primary" disabled={busy||!rows.length||ready===rows.length} onClick={prepare}><Download size={16}/>{busy?'下載中…':!rows.length?'暫時冇原檔':ready===rows.length?'原檔已全部儲存':`一鍵下載 ${rows.length-ready} 個原檔`}</button><button className="secondary" disabled={!!zipBusy} onClick={zipTrip}>{zipBusy||'下載今次旅程離線包 ZIP'}</button></div>
   {msg&&<p role="status">{msg}</p>}
   {rows.some(r=>r.state!=='ready')&&<details open={rows.some(r=>r.state==='failed')}><summary>未完成項目（{rows.filter(r=>r.state!=='ready').length}）</summary>{rows.filter(r=>r.state!=='ready').map(r=><p key={r.item.ref.id} className="prep-row">{r.item.group}「{r.item.ref.name}」：{r.state==='checking'?'檢查中…':r.state==='busy'?'下載中…':r.reason||'未下載到呢部裝置'}</p>)}</details>}
   <small>天氣、匯率、Google 導航同真實地圖要網絡；出發前可先查好，或者截圖留底。</small>

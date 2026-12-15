@@ -1,5 +1,5 @@
 import {useState, type ReactNode} from 'react';
-import {resolveDay, type ImportRow} from './import-parser';
+import {resolveDay,ticketReady, type ImportRow} from './import-parser';
 import type {Trip} from './model';
 import './planner.css';
 
@@ -36,7 +36,7 @@ export function DayReview({rows,start,total,change,editor}:Props){
  const picked=rows.filter(r=>r.include);
  const dayOf=(r:ImportRow)=>resolveDay(r,start)||0;
  const invalid=(r:ImportRow)=>!Number.isInteger(dayOf(r))||!r.title.trim()||dayOf(r)<1||dayOf(r)>total||!!(r.end&&r.time&&r.end<r.time);
- const needs=(r:ImportRow)=>r.include&&(invalid(r)||r.timing==='suggested'||(!r.time&&r.timing!=='allDay')||!!(r.ticket&&r.timing!=='fixed'));
+ const needs=(r:ImportRow)=>r.include&&(invalid(r)||r.timing==='suggested'||(!r.time&&r.timing!=='allDay')||!!(r.ticket&&!ticketReady(r)));
  const choices=new Set(rows.filter(r=>r.option&&r.include).map(r=>r.id.replace(/-\d+$/,'')+'|'+dayOf(r)));
  const groups=new Map<number,ImportRow[]>();
  if(filter==='每日行程')for(let i=1;i<=Math.min(total,366);i++)groups.set(i,[]);
@@ -59,7 +59,7 @@ export function DayReview({rows,start,total,change,editor}:Props){
    {!list.some(r=>r.include)&&filter==='每日行程'&&<p role="status">未有已選行程，可喺「已忽略」補選。</p>}
    {list.map(r=><div className="review-line" key={r.id}>
     <input type="checkbox" aria-label={'加入 '+r.title} checked={r.include} onChange={()=>change(toggleImport(rows,r,!r.include))}/>
-    <details><summary>{r.option?'方案 '+r.option+' · ':''}{r.timing==='allDay'?'全日':r.time?(r.timing==='suggested'?'約 ':'')+r.time:'時間未定'}　{r.title||'填寫名稱'} <small>{r.kind} {r.ticket?(r.timing==='fixed'?'· 已核對時間':'· 核對班次'):''} {invalid(r)?'· 核對日期／名稱／時間':''}</small></summary>
+    <details><summary>{r.option?'方案 '+r.option+' · ':''}{r.timing==='allDay'?'全日':r.time?(r.timing==='suggested'?'約 ':'')+r.time:'時間未定'}　{r.title||'填寫名稱'} <small>{r.kind} {r.ticket?(ticketReady(r)?r.timing==='fixed'?'· 已核對時間':'· 文件時間':'· 核對班次'):''} {invalid(r)?'· 核對日期／名稱／時間':''}</small></summary>
      {editor(r,rows.indexOf(r))}
     </details>
    </div>)}

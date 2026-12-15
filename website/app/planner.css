@@ -24,3 +24,9 @@
 .planner-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
 .planner-times button{justify-content:center}
 .panel:has(.planner[data-mode="每週"],.planner[data-mode="時間軸"])>.calendar{display:none}
+
+.pending-details section,.pending-details>.field {padding:.7rem 0;border-top:1px solid #95845670}
+.pending-details .field,.pending-details small,.ai-comparison {display:grid;gap:.4rem;min-width:0;overflow-wrap:anywhere}
+.pending-details input:not([type=checkbox]) {min-width:0;width:100%}
+.ai-comparison b {color:#176040}
+.ai-comparison small,.pending-details small {font-size:.9rem;line-height:1.55}

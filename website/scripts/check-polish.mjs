@@ -57,13 +57,38 @@ assert.ok(shiftLater([sample[0],{...sample[1],locked:true}]).error);
 assert.ok(shiftLater([sample[0],{...sample[1],kind:'交通'}]).error);
 assert.equal(shiftLater([{...sample[0],minutes:0},sample[1]]).changes.size,0);
 
-const {parseProposals}=await load('app/ai-review.ts');
+const {parseProposals,reviewInput,inspectBatch}=await load('app/ai-review.ts');
 const original=[{title:'參觀公園',place:'',source:'上午：參觀中央公園',kind:'景點'}];
 const proposal={index:0,title:'中央公園',place:'中央公園',kind:'景點',question:''};
 const json=items=>JSON.stringify({items});
 assert.equal(parseProposals(json([proposal]),original,[0])[0].place,'中央公園');
 assert.throws(()=>parseProposals(json([{...proposal,index:5}]),original,[0]));
-assert.equal(parseProposals(json([{...proposal,place:'虛構位置'}]),original,[0])[0].place,'');
+// An unsupported location no longer leaves a title-only rename behind.
+assert.deepEqual(parseProposals(json([{...proposal,place:'虛構位置'}]),original,[0]),[]);
+assert.equal(parseProposals(json([proposal]),original,[0])[0].title,original[0].title);
+{
+ const source='下午：沿湖公園、古城教堂、河畔大街';
+ const stops=['沿湖公園','古城教堂','河畔大街'].map((title,i)=>({title,source,kind:'景點',include:true,place:i?'':title}));
+ assert.deepEqual(reviewInput(stops).map(r=>r.source),stops.map(r=>r.title));
+ const verdict=inspectBatch(json([
+  {...proposal,place:'古城教堂',kind:'酒店'},
+  {...proposal,index:1,place:'河畔大街'},
+  {...proposal,index:2,title:'意外改名',place:'河畔大街',kind:'購物'}
+ ]),stops,[0,1,2]);
+ assert.equal(verdict.protectedRows,2);
+ assert.equal(verdict.rejectedPlaces,1);
+ assert.deepEqual(verdict.results,[{index:2,title:'河畔大街',place:'河畔大街',kind:'景點'}]);
+ for(const [title,place,option] of [['乘車往森林西站','森林'],['返回民宿休息','民宿'],['方案二','方案二','B'],['晨早拍照、步行','晨早拍照、步行']]){
+  assert.deepEqual(parseProposals(json([{...proposal,place}]),[{title,source:title,place:'',option,kind:'景點'}],[0]),[]);
+ }
+ const {classify,parseItinerary}=await load('app/import-parser.ts');
+ assert.equal(parseItinerary('Day 1\n09:00 參觀中央公園','t')[0].place,'中央公園');
+ assert.equal(parseItinerary('Day 1\n09:00–11:30 參觀中央公園','t')[0].place,'中央公園');
+ for(const [title,category] of [['大街客棧','酒店'],['公園咖啡店','美食'],['搭巴士到公園','交通'],['星光教堂','景點']])assert.equal(classify(title),category);
+ const split=parseItinerary('Day 1\n上午：星光大街、湖邊公園、山頂教堂、美食探店','t');
+ assert.deepEqual(split.map(r=>r.place),['星光大街','湖邊公園','','山頂教堂']);
+}
+assert.deepEqual(parseProposals(json([proposal]),[{...original[0],title:'參觀海灣公園'}],[0]),[]);
 assert.throws(()=>parseProposals('bad json',original,[0]));
 const {extractExtras}=await load('app/import-extras.ts');
 const travel=extractExtras('Day 1\n住宿：甲旅館\nDay 2\n住宿：甲旅館\nDay 3\n住宿：乙旅館\n六、出發前待確認事項\n· 確認接站');
@@ -118,6 +143,9 @@ assert.deepEqual(travel.checks,['確認接站']);
  const stops=rows.map((r,i)=>({...r,id:'stop-'+i,day:1}));
  const {tickets}=rowsToExtras(rows,'2026-12-31',false,'',stops);
  assert.equal(tickets.length,1);assert.equal(tickets[0].stopId,'stop-2');
+ const manual={...rows[0],serviceNumber:'g211',timing:'fixed'};
+ assert.equal(rowsToExtras([manual],'2026-12-31',false).tickets[0].number,'G211');
+ assert.equal(rowsToExtras([{...manual,timing:'suggested'}],'2026-12-31',false).tickets.length,0);
  const trip={start:'2026-12-31',end:'2027-01-02',stops,tickets};
  const ticket=tickets[0];
  assert.equal(linkedSchedule(trip,ticket),null);

@@ -20,6 +20,11 @@ function parsePlainItinerary(text:string,source:string):ImportRow[]{
  rows.push({id:`${source}-${rows.length}`,day,date,...timing,timing:flexible?'allDay':period?'suggested':undefined,title,place:cols[1]||'',kind:classify(title),ticket:ticketKind(title),source:raw,include,hint:include?timing.hint:'未能確認呢行係活動，預設唔匯入；如有需要請勾選同補資料。'});
  }return rows;
 }
+// A time written in the document can be used as-is. Estimated times
+// never become departures until the user accepts or edits them.
+export function ticketReady(r:ImportRow){
+ return !!r.time&&(r.timing==='fixed'||!r.timing);
+}
 export function resolveDay(row:ImportRow,start:string){if(row.date&&(!Number.isFinite(Date.parse(row.date))||new Date(row.date).toISOString().slice(0,10)!==row.date))return NaN;return row.date?Math.round((Date.parse(row.date)-Date.parse(start))/86400000)+1:Number(row.day)||0;}
 
 export type DateChoice={start:string;end:string};

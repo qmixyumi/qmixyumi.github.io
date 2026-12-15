@@ -161,3 +161,54 @@ assert.deepEqual(travel.checks,['確認接站']);
  stops[2].deletedAt='deleted';assert.equal(linkedSchedule(trip,ticket).patch,undefined);
 }
 console.log('PASS: next slot, month rollover, AI failure and retry, ticket links and protected stops.');
+
+// Rehearse with a complete archive using the production export path and
+// actual binary fixtures. No login, network or real trip is involved.
+{
+ const {tripPhase,needsTimeReview}=await load('app/schedule.ts');
+ for(const [date,label] of [['2026-11-19','未出發'],['2026-11-20','冒險進行中'],['2026-11-24','冒險進行中'],['2026-11-25','已完成']]){
+  assert.equal(tripPhase(date,'2026-11-20','2026-11-24'),label);
+ }
+ const midnight={time:'00:00',end:'18:30'};
+ assert.equal(needsTimeReview(midnight),true);
+ for(const patch of [{end:'01:00'},{confirmedMidnightEnd:'18:30'},{deletedAt:'deleted'},{status:'取消'},{timing:'allDay'}]){
+  assert.equal(needsTimeReview({...midnight,...patch}),false);
+ }
+ const {matchOriginals}=await load('app/new-trip.tsx');
+ assert.equal(matchOriginals(['a','b'],['b','a']),true);
+ assert.equal(matchOriginals(['a','a'],['b','a']),false);
+ assert.equal(matchOriginals(undefined,['a']),false);
+ const {ticketReady,parseItinerary}=await load('app/import-parser.ts');
+ const fixed=parseItinerary('Day 1\n08:00 高鐵 G112 往西站','sample')[0];
+ assert.equal(ticketReady(fixed),true);
+ assert.equal(ticketReady({...fixed,timing:'suggested'}),false);
+ assert.equal(ticketReady({...fixed,time:''}),false);
+ const {makeZip,readZip}=await load('app/zip.ts');
+ const {alive}=await load('app/travel-tools.ts');
+ const source=await readFile('app/backup.tsx','utf8');
+ const module=ts.transpileModule(source.slice(source.indexOf('type Item='),source.indexOf('export function FullBackup')),{
+  compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}
+ }).outputText.replaceAll('export ','');
+ const {fileDigest}=await load('app/attachment-sync.ts');
+ const test=demo(),sample=test.trips[0];
+ const photos=new Blob([await readFile('public/icons/icon-192.png')],{type:'image/png'});
+ const pdf=new Blob([await readFile('tests/fixtures/itinerary.pdf')],{type:'application/pdf'});
+ const id='photo:'+await fileDigest(photos);
+ test.photos=[{id,name:'sample.png',type:photos.type,size:photos.size}];
+ sample.notes[0].photo=id;
+ sample.stops[1].photo=id;
+ sample.attachments=[{id:'qa-pdf',name:'行程表.pdf',type:pdf.type,size:pdf.size}];
+ const store=new Map([[id,photos],['qa-pdf',pdf]]);
+ const {buildZip,fileItems}=Function('makeZip','alive','readLocalFile',module+'\nreturn {buildZip,fileItems}')(makeZip,alive,k=>store.get(k));
+ assert.ok(validData(test));
+ const output=await buildZip(test,fileItems(test),()=>{});
+ assert.deepEqual(output.failed,[]);
+ assert.equal(output.count,2);
+ const files=await readZip(await output.zip.arrayBuffer());
+ const json=key=>JSON.parse(new TextDecoder().decode(files.get(key)));
+ assert.deepEqual(json('backup.json'),JSON.parse(JSON.stringify(test)));
+ for(const row of json('files.json')){
+  assert.deepEqual(files.get(row.path),new Uint8Array(await store.get(row.id).arrayBuffer()));
+ }
+ console.log('PASS: phases, midnight review, file identity, ticket readiness, full ZIP with photo and PDF verified byte for byte.');
+}

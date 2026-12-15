@@ -4,7 +4,7 @@ import type {Ticket} from './tickets';
 export type Shot={id:string;kind:'shot'|'line';text:string;done:boolean};
 export type Split={mode:'equal'|'amount'|'percent';shares:Record<string,number>};
 export type Settlement={deletedAt?:string;id:string;title:string;from:string;to:string;amount:number;date:string};
-export type Stop={locked?:boolean;timing?:'allDay'|'pending'|'fixed'|'suggested';shots?:Shot[];lat?:number;lng?:number;deletedAt?:string;id:string;day:number;time:string;end:string;title:string;kind:string;place:string;note:string;status:string;travel:string;minutes:number;rating:Record<string,number|null>;photo?:string;booking?:string;planB?:string;details?:Record<string,string>;metrics?:Record<string,number|null>;cost?:Money;fare?:Money}
+export type Stop={confirmedMidnightEnd?:string;locked?:boolean;timing?:'allDay'|'pending'|'fixed'|'suggested';shots?:Shot[];lat?:number;lng?:number;deletedAt?:string;id:string;day:number;time:string;end:string;title:string;kind:string;place:string;note:string;status:string;travel:string;minutes:number;rating:Record<string,number|null>;photo?:string;booking?:string;planB?:string;details?:Record<string,string>;metrics?:Record<string,number|null>;cost?:Money;fare?:Money}
 /** A price typed on a stop (cost of the stop itself) or on the leg to the next stop (fare). */
 export type Money={amount:number;currency:string};
 export type Expense={source?:string;split?:Split;deletedAt?:string;id:string;title:string;amount:number;currency:string;rate:number;payer:string;people:string[];status:string;category:string;date:string};

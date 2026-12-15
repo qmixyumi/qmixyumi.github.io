@@ -131,11 +131,14 @@ const [draftFailed,setDraftFailed]=useState(false);
   <div className="q-brand"><span className="q-logo">{logo}{kind!=='hotel'&&<Star className="q-logo-star"/>}</span><div><h2 className="q-pixel-title">{theme.title}</h2><p>{theme.sub}</p></div></div>
   {kind==='hotel'?<div className="q-head-side"><span className="q-chip-stat">已登記酒店 <b>{all.length}</b> 間 · <b>{folders.length}</b> 個分類</span></div>
   :kind==='food'?<><div className="q-head-stats"><span>圖鑑 <b>{items.length}</b></span><span>平均 <b>{average===null?'—':num(average)}</b></span><span>最高 <b>{rated.length?num(Math.max(...rated)):'—'}</b></span></div><button className="q-btn q-green" onClick={()=>openDraft({...newQuestEntry('food',targetFolder),trip:homeTrip})}><Plus/> 新增美食</button></>
-  :<div className="q-head-side"><button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 指標設定</button><button className="q-btn q-green" onClick={()=>openDraft({...newQuestEntry('spot',targetFolder),trip:homeTrip})}><Plus/> 添加景點</button></div>}
+  :<div className="q-head-side"><button className="q-btn q-green" onClick={()=>openDraft({...newQuestEntry('spot',targetFolder),trip:homeTrip})}><Plus/> 新增景點</button></div>}
  </header>;
  const tabs=<div className="q-tabs-row">
   <div className="q-tabs"><button className={'q-btn'+(view==='cards'?' q-green':'')} onClick={()=>setView('cards')}>{kind==='spot'&&<LayoutGrid/>}{kind==='hotel'?'評分冒險':kind==='spot'?'景點列表':'評分圖鑑'}</button><button className={'q-btn'+(view==='rank'?' q-green':'')} onClick={()=>setView('rank')}>{kind==='spot'&&<Trophy/>}{kind==='hotel'?'排名榜':'排行榜'}</button></div>
-  <div className="q-tabs">{stops.length>0&&<button className="q-btn" disabled={!importable.length} onClick={importStops} title="將目前旅程嘅項目加入圖鑑">⇣ 由行程匯入（{importable.length}）</button>}{kind==='food'&&<button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 評分指標</button>}</div>
+   {(kind!=='hotel'||stops.length>0)&&<details className="quest-tools" key={kind}>
+   <summary className="q-btn"><SlidersHorizontal/> {kind==='hotel'?'匯入':'更多設定'}</summary>
+   <div className="q-tabs">{stops.length>0&&<button className="q-btn" disabled={!importable.length} onClick={importStops} title="將目前旅程嘅項目加入圖鑑">⇣ 由行程匯入（{importable.length}）</button>}{kind!=='hotel'&&<button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 評分指標</button>}</div>
+  </details>}
  </div>;
 
  // ---------- Ranking ----------
@@ -200,7 +203,7 @@ const [draftFailed,setDraftFailed]=useState(false);
    {folders.length>0&&<div className="q-folder-box"><div className="q-folder-tabs"><button className={folder==='all'?'on':''} onClick={()=>setFolder('all')}>全部</button>{folders.map(f=><button key={f.id} className={folder===f.id?'on':''} onClick={()=>setFolder(f.id)}>{f.name}</button>)}{all.some(e=>!e.folder)&&folders.length>0&&<button className={folder==='none'?'on':''} onClick={()=>setFolder('none')}>未分類</button>}</div>
     </div>}
    <div className="q-hotel-items">{hotelList.map(e=>{const s=score(e),gr=questGrade(s);return <div key={e.id} id={'quest-'+e.id} className={'q-hotel-item'+(hotel?.id===e.id?' on':'')}><button className="q-hotel-pick" onClick={()=>setHotelId(e.id)}><strong>{e.name}</strong><span className="q-hotel-meta"><Stars value={s}/><span className="q-grade-chip"><b>{gr==='—'?'?':gr}</b>級</span><span>{s===null?'待評':num(s)+' 分'}</span></span><small>{e.room&&`房型「${e.room}」`}{e.room&&e.price&&' · '}{e.price&&<><b className="q-num">{priceUnit(e.price).text}</b>／晚</>}</small></button><button className="q-x" aria-label={'刪除 '+e.name} onClick={()=>erase(e)}><X/></button></div>})}{!hotelList.length&&<p className="q-muted q-pad">{all.length?'呢個分類未有酒店。':''}</p>}</div>
-   <details className="q-hotel-settings"><summary>分類同評分指標（可唔使理）</summary><p className="q-muted">分類用嚟將酒店分組，例如「東京酒店」「北疆酒店」。</p><div className="q-folder-actions"><button className="q-btn" onClick={()=>setFolderForm({id:'',name:''})}><Plus/> 新增分類</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>setFolderForm({id:folder,name:folderName(folder)})}>分類改名</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>removeFolder(folder)}>刪除分類</button><button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 評分指標</button></div></details>
+   <details className="q-hotel-settings"><summary>分類同評分指標</summary><p className="q-muted">分類用嚟將酒店分組，例如「東京酒店」「北疆酒店」。</p><div className="q-folder-actions"><button className="q-btn" onClick={()=>setFolderForm({id:'',name:''})}><Plus/> 新增分類</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>setFolderForm({id:folder,name:folderName(folder)})}>分類改名</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>removeFolder(folder)}>刪除分類</button><button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 評分指標</button></div></details>
   </section>
   {hotel?<>
   <section className="q-panel q-hotel-stats">

@@ -3,7 +3,7 @@ import {stopTime} from './model';
 import {useState} from 'react';
 import {Share2,CalendarPlus,Copy} from 'lucide-react';
 import type {Trip,Stop,Expense} from './model';
-import {amount,dateAt,kinds} from './model';
+import {amount,dateAt,kinds,days} from './model';
 
 // Frankfurter (ECB) reference currencies most useful for Hong Kong travellers.
 export const currencies=['HKD','JPY','TWD','CNY','KRW','THB','SGD','MYR','PHP','IDR','INR','USD','CAD','AUD','NZD','EUR','GBP','CHF','SEK','NOK','DKK','CZK','HUF','PLN','TRY','ISK','MXN','BRL','ZAR'];
@@ -19,7 +19,7 @@ export function ExpenseCharts({trip}:{trip:Trip}){
  const categories=by(e=>(kinds[e.category]||'')+' '+e.category).sort((a,b)=>b[1]-a[1]);
  const daily=by(e=>e.date).sort((a,b)=>a[0].localeCompare(b[0])).map(([d,v])=>[d.slice(5).replace('-','/'),v] as [string,number]);
  const total=paid.reduce((a,e)=>a+hkd(e),0),daysWithSpend=daily.length;
- return <section className="two-col expense-charts"><section className="panel"><div className="section-title"><h2>按分類</h2><span className="tag">已付淨額</span></div><Bars rows={categories}/></section><section className="panel"><div className="section-title"><h2>每日花費</h2><span className="tag">平均每日 HKD {amount(total/Math.max(1,daysWithSpend))}</span></div><Bars rows={daily}/></section></section>;
+ return <section className="two-col expense-charts"><section className="panel"><div className="section-title"><h2>按分類</h2><span className="tag">已付淨額</span></div><Bars rows={categories}/></section><section className="panel"><div className="section-title"><h2>每日花費</h2></div><div className="expense-means"><span>全程 {days(trip)} 日 · 日均 HKD {amount(total/Math.max(1,days(trip)))}</span><span>有記錄嘅 {daysWithSpend} 日 · 日均 HKD {amount(total/Math.max(1,daysWithSpend))}</span></div><Bars rows={daily}/></section></section>;
 }
 
 const ics=(s:string)=>s.replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');

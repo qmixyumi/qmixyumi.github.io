@@ -48,3 +48,14 @@ export function calendarDate(start:string,month:string){
  const first=month+'-01';
  return month===start.slice(0,7)?start:first;
 }
+
+export function tripPhase(today:string,start:string,end:string){
+ return today<start?'未出發':today>end?'已完成':'冒險進行中';
+}
+
+// Older imports sometimes turned missing starts into midnight. Never guess
+// a replacement or move a real overnight journey without confirmation.
+export function needsTimeReview(s:Stop){
+ return !s.deletedAt&&s.status!=='取消'&&s.timing!=='allDay'&&s.time==='00:00'&&
+  !!s.end&&minutes(s.end)>=8*60&&s.confirmedMidnightEnd!==s.end;
+}

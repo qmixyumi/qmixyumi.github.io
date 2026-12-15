@@ -1,0 +1,86 @@
+/* Shared layout adjustments for both themes. */
+body .app .sidebar nav {overflow-x:hidden;padding:2px 5px 6px 0}
+body .app .sidebar nav button {width:100%;box-sizing:border-box}
+body .app .page-heading {margin-bottom:14px}
+body .app .page-heading p {margin-top:4px;font-size:14px;color:var(--ink,#31394f)}
+body .app .trip-toolbar {padding:10px 0 13px;gap:10px;font-size:14px}
+body .app .trip-toolbar > div {min-width:0}
+body .app .trip-toolbar select {min-width:0;text-overflow:ellipsis}
+body .app .prep-card {padding:0 14px;margin-bottom:12px}
+body .app .prep-card summary,.badge-summary summary {padding:11px 0;cursor:pointer;font-weight:700;font-size:15px}
+body .app .prep-items {padding-bottom:12px}
+body .app .badge-summary {margin:12px 0 18px;border-block:1px solid var(--border,#c9c4aa)}
+body .app .badge-summary .badges {margin:6px 0 16px}
+body .app .expense-means {display:flex;flex-wrap:wrap;gap:5px 16px;margin:0 0 12px;font-size:14px;line-height:1.5}
+body .app .time-checks {background:#fff3c4;color:#322714;border:2px solid #ac6f12;border-radius:12px;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.time-checks p {margin:8px 0;font-size:15px}
+.time-checks small {display:block;font-size:14px;margin-top:10px}
+body .app .time-checks .text-btn {margin-left:8px}
+body .app .calendar .cal-count {display:none}
+body .app .quest-tools summary {cursor:pointer;list-style:none}
+body .app .quest-tools summary::-webkit-details-marker {display:none}
+body .app .quest-tools .q-tabs {margin-top:10px;flex-wrap:wrap}
+body .app .quest-tools[open] {flex-basis:100%}
+body .app .new-trip-form .file-basics {margin:0;min-width:0}
+body .app .import-grid {align-items:start}
+body .app .import-grid .file-basics .form-grid {grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
+body .app .import-grid .file-basics input {min-width:0;width:100%}
+body .app .import-panel .dropzone {padding:16px;min-height:135px}
+body .app .import-disclosure,body .app .import-panel>header small {font-size:14px;line-height:1.55;color:#525862}
+body .app .import-panel>header {margin-bottom:12px;padding-bottom:12px}
+@media (min-width: 901px){
+ body .app .import-grid:has(.review-panel):has(.file-basics) {grid-template-rows:auto 1fr}
+ body .app .import-grid:has(.file-basics) .review-panel {grid-column:2;grid-row:1 / span 2}
+ body .app .import-grid.single:has(.file-basics) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+ body .app .new-trip-form .import-grid {grid-template-columns:minmax(0,1fr);margin-top:12px;gap:14px}
+}
+@media (max-width:760px){
+ body .app .trip-toolbar {gap:6px;align-items:center}
+ body .app .trip-toolbar>div {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;min-width:0;flex:1 1 0;width:auto}
+ body .app .trip-toolbar>.undo-btn,body .app .trip-toolbar>.zone-chip {flex-basis:100%}
+ body .app .trip-toolbar select {width:100%;max-width:100%;font-size:14px;padding-inline:2px}
+ body .app .trip-toolbar .trip-settings-btn {font-size:13px;padding-inline:8px}
+ body .app .trip-toolbar .tag {font-size:12px;padding-inline:6px}
+ body .app .page-heading {margin-bottom:10px}
+ body .app .month-view {padding:14px}
+ body .app .month-view .calendar {gap:4px}
+ body .app .month-view .calendar>b {padding:5px 0;font-size:14px;color:#4c5645}
+ body .app .month-view .calendar>button {min-height:46px;padding:3px 0;align-items:center;justify-content:center;gap:1px;font-size:14px;font-weight:600}
+ body .app .month-view .cal-trip {display:none}
+ body .app .calendar .has-trip .cal-count {display:block;line-height:1.25;font-size:12px;color:#295035}
+ body .app .month-view .calendar>.chosen {background:#274d3b;color:white;outline-offset:1px}
+ body .app .month-view .calendar>.chosen .cal-count {color:white}
+ body.game .app .month-view .calendar>.chosen {background:#1d2342;color:white;outline-color:#1d2342}
+ body.game .app .month-view .calendar>.chosen .cal-count {color:#ffda78}
+ body .app .month-view .calendar-detail {gap:6px;margin:10px 0;flex-wrap:wrap}
+ body .app .month-view .calendar-detail button {max-width:100%;overflow-wrap:anywhere;white-space:normal}
+ body .app .tickets-view .ticket-filters {display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:6px;margin-bottom:18px}
+ body .app .tickets-view .ticket-filters button {white-space:nowrap;min-height:42px;min-width:0;padding:6px 1px;font-size:13px;letter-spacing:0}
+ body .app .bag-jump {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 7px;margin:0 0 18px;overflow:visible;padding:0}
+ body .app .bag-jump button[role=tab] {grid-column:span 2;min-width:0;min-height:42px;gap:3px;padding:6px 2px;font-size:14px;letter-spacing:0}
+ body .app .bag-jump button[role=tab]:nth-child(n+4) {grid-column:span 3}
+ body .app .bag-jump button small {font-size:12px;white-space:nowrap}
+ body .app .quick-expense {position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:18px;z-index:12;min-height:48px;padding-inline:18px;font-size:16px}
+ body .app main:has(.quick-expense) {padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+ body .app:has(.sidebar.open) .quick-expense {visibility:hidden}
+ body .app .days {scrollbar-width:none;padding:4px 3px 6px;margin-bottom:6px}
+ body .app .days::-webkit-scrollbar {display:none}
+ body .app .plan-day-head h2 {font-size:15px}
+ body .app .plan-day-head .day-count {display:block;margin:2px 0 0;font-size:12px}
+ body .app .plan-day-head .actions {gap:5px}
+ body .app .plan-day-head .actions button {padding-inline:7px}
+ body .app .new-trip-form .start-switch {font-size:14px;line-height:1.5}
+ body .app .new-trip-form .import-panel {padding:12px}
+ body .app .new-trip-form .import-panel .dropzone {padding:10px;min-height:120px}
+ body .app .new-trip-form .file-basics .form-grid {grid-template-columns:1fr;gap:10px}
+ body .app .new-trip-form input,body .app .new-trip-form select {font-size:16px}
+ body .app .quest-tools summary.q-btn {font-size:14px;min-height:40px;padding-inline:10px}
+}
+@media(max-width:500px){
+ body .app .bag-jump button[role=tab]:first-child {grid-column:span 3}
+ body .app .bag-jump button[role=tab]:nth-child(2) {grid-column:span 3}
+ body .app .bag-jump button[role=tab]:nth-child(n+3) {grid-column:span 2;font-size:13px}
+ body .app .trip-toolbar .trip-settings-btn svg {display:none}
+}

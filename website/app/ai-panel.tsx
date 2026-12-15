@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ticketDetails,type ImportRow} from './import-parser';
+import {ticketDetails,ticketReady,type ImportRow} from './import-parser';
 import {startReview,reviewInput,type ModelSize,type Proposal} from './ai-review';
 
 type PendingProps={
@@ -10,7 +10,7 @@ type PendingProps={
 
 export function PendingDetails({rows,edit,stays,edits,updateStay}:PendingProps){
  const tickets=rows.filter(r=>r.include&&r.ticket&&r.kind==='交通'&&
-  (r.serviceNumber!==undefined||!ticketDetails(r.original||[r.title,r.detail].join(' '),r.ticket).number||r.timing==='suggested'||!r.time));
+  (r.serviceNumber!==undefined||!ticketDetails(r.original||[r.title,r.detail].join(' '),r.ticket).number||!ticketReady(r)));
  const unnamed=rows.filter(r=>r.include&&r.kind==='酒店'&&
   /^(?:辦理)?(?:入住|住宿|check.?in)\s*(?:酒店|旅館|民宿)?[。.]?$/i.test(r.title)&&!stays.some(s=>Number(r.day)>=s.day&&Number(r.day)<s.day+s.nights));
  const returns=rows.filter(r=>r.include&&/機場.*車站待選/.test(r.title));
@@ -38,7 +38,7 @@ export function PendingDetails({rows,edit,stays,edits,updateStay}:PendingProps){
     <input type="time" value={r.time} onChange={e=>edit(r.id,{time:e.target.value})}/>
    </label>
    {r.timing==='suggested'&&r.time&&<button type="button" className="secondary" onClick={()=>edit(r.id,{timing:'fixed',hint:''})}>確認 {r.time} 出發</button>}
-   {(!r.time||r.timing==='suggested')&&<small>確認出發時間後先會建立票券。</small>}
+   {!ticketReady(r)&&<small>確認出發時間後先會建立票券。</small>}
   </section>)}
   {[...groups].map(([key,options])=><section key={key}>
    <strong>{options[0].date||'Day '+options[0].day} · 揀一個方案或暫時留空</strong>

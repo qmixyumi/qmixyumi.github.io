@@ -1,5 +1,5 @@
 export type TicketKind='flight'|'train'|'high-speed';
-export type ImportRow={timing?: "suggested"|"allDay"|"pending"|"fixed";option?:string;ticket?:TicketKind|'';id:string;day:string;date:string;time:string;end:string;title:string;place:string;kind:string;source:string;include:boolean;timeOptions?:string[];hint?:string;detail?:string;original?:string};
+export type ImportRow={serviceNumber?:string;timing?: "suggested"|"allDay"|"pending"|"fixed";option?:string;ticket?:TicketKind|'';id:string;day:string;date:string;time:string;end:string;title:string;place:string;kind:string;source:string;include:boolean;timeOptions?:string[];hint?:string;detail?:string;original?:string};
 function parsePlainItinerary(text:string,source:string):ImportRow[]{
  const rows:ImportRow[]=[];let day='',date='';
  for(const raw of text.replace(/\r/g,'').split('\n')){let line=raw.replace(/：/g,':').trim();if(!line||/^(?:[（(]?來源|資料查證|资料查证|參考|参考|表\s*\d|查證日期|查证日期)/.test(line))continue;
@@ -64,6 +64,9 @@ export function classify(title:string){if(/採購|手信/.test(title))return '�
  if(/包車|包车|拼車|拼车|接站|送站|大巴/.test(title)||ticketKind(title))return '交通';
  if(/退房|辦理入住/.test(title))return '酒店';
  if(/滑雪|滑冰/.test(title))return '活動';
+ if(/^(?:早餐|午餐|晚餐|宵夜|下午茶|早午餐)[：:\s]|(?:餐廳|餐厅|小食店|咖啡店|茶餐廳|麵館|面馆|酒樓|餐館|食堂)$/.test(title))return '美食';
+ if(/^(?:入住|住宿[：:]|check[ -]?in\b)|(?:酒店|旅館|旅馆|賓館|宾馆|客棧|客栈|民宿|旅店|青旅)$/i.test(title))return '酒店';
+ if(/^(?:乘坐?|搭乘?|轉乘|转乘|坐|前往).{0,16}(?:地鐵|地铁|高鐵|高铁|火車|火车|巴士|機場|机场|車站|车站)/.test(title))return '交通';
  if(/度假區|公園|教堂|紀念塔|大街|江畔/.test(title)&&!/購物|採購/.test(title))return '景點';
  const head=title.replace(/[（(][\s\S]*$/,'').trim()||title;
  if(/^(?:早餐|午餐|晚餐|宵夜|下午茶|brunch|lunch|dinner|breakfast)/i.test(head))return '美食';
@@ -211,7 +214,8 @@ export function parseItinerary(text:string,source:string):ImportRow[]{
   }
   if(r.source.includes('\t')&&r.ticket&&!r.place)r.place=ticketDetails(r.original||r.title,r.ticket).to;
   if(!r.include||r.source.includes('\t')||r.place)return [r];
-  const body=r.source.replace(/^[^：:]{1,8}[：:]/,'').replace(/[（(][^）)]*[）)]/g,'');
+  const body=r.source.replace(/^(?:Day\s*\d+|第\S+?[日天]|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})[\s:：|]*/i,'')
+   .replace(/^(?:早上|上午|下午|晚上|中午|傍晚至晚上|傍晚|清晨|日間|夜晚|白天|全日|全天)?[\s:：]*(?:\d{1,2}[:：時]\d{2}(?:\s*[-~–—至]\s*\d{1,2}[:：時]\d{2})?)?[\s:：|]*/,'').replace(/[（(][^）)]*[）)]/g,'');
   const clean=(v:string)=>v.trim().replace(/^(?:輕鬆逛|逛|步行至|參觀|遊|打卡|於|前往|可安排|抵達)/,'').replace(/[。；]+$/,'');
   const places=body.split(/[、，,；;]/).map(clean).map(v=>v.match(/^([^，；。]{1,18}?(?:大街|公園|紀念塔|教堂|江畔|江邊|早市|夜市|木屋|廣場|博物館|度假區|林園|大世界|景區|古城|老街|步行街))/)?.[1]).filter((x):x is string=>!!x);
   if(r.timing==='suggested'&&places.length>=2&&!r.ticket){
@@ -221,7 +225,7 @@ export function parseItinerary(text:string,source:string):ImportRow[]{
    if(/美食探店/.test(body))names.splice(2,0,'美食探店');
    return names.map((name,i)=>{
     const time=Math.min(1439,Number(r.time.slice(0,2))*60+Number(r.time.slice(3))+i*45);
-    return {...r,id:r.id+'-'+i,title:name,place:places[i]||'',kind:classify(name),time:String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0'),hint:'同一時段按原文次序暫排，每站相隔約 45 分鐘，請核對。'};
+    return {...r,id:r.id+'-'+i,title:name,place:places.find(p=>name===p||name===p+'辦理入住')||'',kind:classify(name),time:String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0'),hint:'同一時段按原文次序暫排，每站相隔約 45 分鐘，請核對。'};
    });
   }
   if(/傍晚至晚上/.test(r.source))r.title=body.split(/[；。]/)[0].replace(/^.*主攻/,'');

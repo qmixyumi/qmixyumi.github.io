@@ -19,6 +19,8 @@
 .app .cat-budget-bar{height:12px;border-radius:999px;background:#eceee2;overflow:hidden}
 .app .cat-budget-bar i{display:block;height:100%;border-radius:inherit;background:var(--kc,#264d3c);transition:width .3s}
 .app .cat-budget-row.over .cat-budget-bar i{background:#c2410c}
+/* No budget to measure against: an empty dashed track instead of a full one. */
+.app .cat-budget-bar.no-cap{background:none;border:1.5px dashed #b9bda6}
 .app .cat-budget-nums{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
 .app .cat-budget-nums strong{color:var(--ink)}
 .app .cat-budget-row.over .cat-budget-nums strong{color:#c2410c}

@@ -1,0 +1,18 @@
+/* Paper version of the itinerary (print-day.tsx). */
+.print-day{display:none}
+@media print{
+ body .app.tab-plan main>*:not(.print-day),body .app.tab-plan main>.pwa-strip{display:none!important}
+ body.game,body,body .app,body .app .workspace,body .app main{background:#fff!important;color:#000!important}
+ body .app.tab-plan .workspace,body .app.tab-plan main{margin:0!important;padding:0!important;max-width:none!important;width:auto!important}
+ body .app .print-day{display:block;font-size:12pt;line-height:1.5}
+ body .app .print-day+.print-day{break-before:page}
+ body .app .print-day header{border-bottom:2px solid #000;margin:0 0 10pt;padding:0 0 6pt}
+ body .app .print-day h1{font-size:18pt;margin:0;color:#000}
+ body .app .print-day header p{margin:2pt 0 0}
+ body .app .print-day p{margin:2pt 0;color:#000;font-size:11pt;overflow-wrap:anywhere;white-space:pre-line}
+ body .app .print-day ol{list-style:none;margin:8pt 0 0;padding:0}
+ body .app .print-day li{display:grid;grid-template-columns:32mm minmax(0,1fr);gap:4mm;padding:7pt 0;border-top:1px solid #bbb;break-inside:avoid}
+ body .app .print-day time{font-weight:700;font-size:12pt;color:#000;white-space:nowrap}
+ body .app .print-day h2{font-size:13pt;margin:0;color:#000;overflow-wrap:anywhere}
+ body .app .print-day .print-leg{color:#444;margin-top:6pt}
+}

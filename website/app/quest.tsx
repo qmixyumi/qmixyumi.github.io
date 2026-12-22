@@ -2,8 +2,9 @@
 import Photo from './photos';
 import {useState,useRef,useEffect,CSSProperties,ReactNode} from 'react';
 import {MapPin,Sofa,Leaf,Moon,BadgeDollarSign,Coffee,Star,Eye,Tag,Soup,Flame,Candy,Folder,Pencil,Trash2,Clock,Ticket,LayoutGrid,Trophy,SlidersHorizontal,Plus,Shield,Gem,X,Download,BedDouble,Mountain,UtensilsCrossed,Zap,Orbit,BatteryLow,Users,Camera,Wallet} from 'lucide-react';
-import {QuestData,QuestKind,QuestEntry,QuestMetric,emptyQuest,newQuestEntry,questScore,questGrade,questTitles,RATERS,withPersonScore,withPersonReset,tierWords,hotelWords,gradeColors,SPICE,SWEET,metricColor,isRide,metricsFor,scoreBand,scorePalette,foodDescription} from './quest-model';
+import {QuestData,QuestKind,QuestEntry,QuestMetric,emptyQuest,newQuestEntry,binEntry,questScore,questGrade,questTitles,RATERS,withPersonScore,withPersonReset,tierWords,hotelWords,gradeColors,SPICE,SWEET,metricColor,isRide,metricsFor,scoreBand,scorePalette,foodDescription} from './quest-model';
 import {saveValue,readValue,ago} from './drafts';
+import {saveOver} from './save-over';
 import './quest.css';
 import './quest-navy.css';
 import './quest-scores.css';
@@ -45,19 +46,27 @@ function ScoreMetric({name,label,icon,value,onChange,disabled=false,extra,revers
 function ScoreTotal({value}:{value:number|null}){const colors=scorePalette(value);return <div className="q-score-total"><div><b>綜合評分</b><span className="q-score-reading"><Stars value={value}/><ScoreNumber value={value}/></span></div><span className="q-score-track" style={{background:colors.rest}}><i style={{width:((value??0)*10)+'%',background:colors.fill}}/></span></div>}
 /** Ten clickable cells; tapping the current top cell steps one down so 0 is reachable. */
 function Segments({value,color,label,onChange}:{value:number|null|undefined;color:string;label:string;onChange?:(v:number)=>void}){const v=typeof value==='number'?Math.round(value):0;return <span className="q-segments" role={onChange?'radiogroup':undefined} aria-label={label} style={{'--c':color} as CSSProperties}>{Array.from({length:10},(_,i)=>i+1).map(n=>onChange?<button type="button" key={n} role="radio" aria-checked={v===n} aria-label={`${label} ${n} 分`} className={n<=v?'on':''} onClick={()=>onChange(v===n?n-1:n)}/>:<i key={n} className={n<=v?'on':''}/>)}</span>}
-/** Text box that keeps typing local and saves after a short pause or on leaving the box. */
+/** Text box that keeps typing local and saves after a short pause or on leaving the box.
+ * Give it a `key` with the entry's id: one box belongs to one entry, so text can never be saved to the next entry that is opened. */
 function LazyText({value,onSave,multiline,...rest}:{value:string;onSave:(v:string)=>void;multiline?:boolean;placeholder?:string;maxLength?:number;className?:string;'aria-label'?:string}){
- const [text,setText]=useState(value);const timer=useRef(0);const latest=useRef(value);
- useEffect(()=>{if(document.activeElement?.getAttribute('data-lazy')!=='1')setText(value);latest.current=value},[value]);
- useEffect(()=>()=>window.clearTimeout(timer.current),[]);
- const change=(v:string)=>{setText(v);window.clearTimeout(timer.current);timer.current=window.setTimeout(()=>{if(v!==latest.current)onSave(v)},700)};
- const blur=()=>{window.clearTimeout(timer.current);if(text!==latest.current)onSave(text)};
- return multiline?<textarea data-lazy="1" {...rest} value={text} onChange={e=>change(e.target.value)} onBlur={blur}/>:<input data-lazy="1" {...rest} value={text} onChange={e=>change(e.target.value)} onBlur={blur}/>
+ const [text,setText]=useState(value);const timer=useRef(0);
+ /** Typing that is not saved yet; null when the box shows what is stored. */
+ const typed=useRef<string|null>(null);const latest=useRef({value,onSave});latest.current={value,onSave};
+ // Text that changed elsewhere (撤銷, the other phone) shows at once, but never over unsaved typing.
+ useEffect(()=>{if(typed.current===null)setText(value)},[value]);
+ const flush=useRef(()=>{window.clearTimeout(timer.current);const v=typed.current;typed.current=null;if(v!==null&&v!==latest.current.value)latest.current.onSave(v)}).current;
+ // A phone may close the box without a blur, for example when another hotel is tapped.
+ useEffect(()=>flush,[flush]);
+ const change=(v:string)=>{typed.current=v;setText(v);window.clearTimeout(timer.current);timer.current=window.setTimeout(flush,700)};
+ const box={...rest,value:text,onChange:(e:{target:{value:string}})=>change(e.target.value),onBlur:flush};
+ return multiline?<textarea {...box}/>:<input {...box}/>
 }
 function Badge({grade,word,small}:{grade:string;word?:string;small?:boolean}){return <span className={'q-badge'+(small?' small':'')} style={{'--g':gradeColors[grade]} as CSSProperties}><b>{grade==='—'?'?':grade}</b>{word&&<small>{word}</small>}</span>}
 
 async function compressPhoto(file:File){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw Error('請用 10MB 以內嘅 JPG、PNG 或 WebP。');const bitmap=await createImageBitmap(file);const canvas=document.createElement('canvas');const scale=Math.min(1,800/Math.max(bitmap.width,bitmap.height));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();let image=canvas.toDataURL('image/jpeg',.75);if(image.length>250000)image=canvas.toDataURL('image/jpeg',.45);if(image.length>250000)throw Error('圖片壓縮後仍太大，請選較細嘅照片。');return image}
 
+/** A typed price with its currency, so 「68」 says 68 of what. Text that already names a currency, or is not a number, stays as typed. */
+const priceText=(text:string,e:QuestEntry,data?:Data)=>/^\d[\d,.\s]*$/.test(priceUnit(text).text)?questCurrency(e,data)+' '+text:text;
 /** Currency next to an atlas price; shows the guessed one until the user picks. */
 function CurrencyPick({entry,data,onChange}:{entry:QuestEntry;data?:Data;onChange:(p:Partial<QuestEntry>)=>void}){const cur=questCurrency(entry,data);return <select className="q-cur" aria-label="貨幣" value={cur} onChange={e=>onChange({currency:e.target.value})} onClick={e=>e.stopPropagation()}>{[...new Set([cur,...currencies])].map(c=><option key={c}>{c}</option>)}</select>}
 /** Shows which trip's budget an atlas price goes into, and lets the user pick another trip or leave it out. */
@@ -86,13 +95,16 @@ function BudgetLine({entry,data,trips,onChange}:{entry:QuestEntry;data?:Data;tri
 /** Budget link tucked into a closed section so the rating looks clean in screenshots. */
 function BudgetMore(p:{entry:QuestEntry;data?:Data;trips:Trip[];onChange:(p:Partial<QuestEntry>)=>void}){if(!p.data)return null;const invalid=(p.entry.kind==='spot'?[p.entry.ticket,p.entry.ride]:[p.entry.price]).some(v=>!!v.trim()&&!/^(免費|免费|0(?:\.0{1,2})?)$/.test(v.trim())&&!parsePrice(v,questCurrency(p.entry,p.data)));return <details open={invalid||undefined} className="q-budget-more"><summary><Wallet/> 記入旅費設定<small>{p.entry.trip==='none'?'唔計入':p.entry.trip?p.trips.find(t=>t.id===p.entry.trip)?.name||'旅程已刪除':'自動'}</small></summary><BudgetLine {...p}/></details>}
 
-export default function Quest({value,onChange,stops=[],tripName='',focus='',trips=[],tripId='',budgetData}:{value?:QuestData;onChange:(q:QuestData)=>void;stops?:Stop[];tripName?:string;trips?:Trip[];tripId?:string;budgetData?:Data;person?:string;onPerson?:(p:string)=>void;focus?:string}){
+export default function Quest({value,onChange,stops=[],tripName='',focus='',trips=[],tripId='',budgetData}:{value?:QuestData;/** Changes the newest ratings. `label` names the step for 撤銷, `toast` is said on the page. */onChange:(fn:(q:QuestData)=>void,label?:string,toast?:string)=>void;stops?:Stop[];tripName?:string;trips?:Trip[];tripId?:string;budgetData?:Data;person?:string;onPerson?:(p:string)=>void;focus?:string}){
  const q=value||emptyQuest();
  // 米白 (default) or 藍色 look, remembered on this device.
  const [look,setLook]=useState<'cream'|'navy'>(()=>{try{return localStorage.getItem('quest-look')==='navy'?'navy':'cream'}catch{return 'cream'}});const navy=look==='navy';
  function toggleLook(){const next=navy?'cream':'navy';setLook(next);try{localStorage.setItem('quest-look',next)}catch{}}
  const [kind,setKind]=useState<QuestKind>('hotel'),[view,setView]=useState('cards'),[folder,setFolder]=useState('all'),[sort,setSort]=useState('new'),[draft,setDraft]=useState<QuestEntry|null>(null),[metrics,setMetrics]=useState<QuestMetric[]|null>(null),[folderForm,setFolderForm]=useState<{id:string;name:string}|null>(null),[notice,setNotice]=useState(''),[exporting,setExporting]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[exports,setExports]=useState<{url:string;name:string}[]>([]),[hotelId,setHotelId]=useState(''),[newHotel,setNewHotel]=useState('');
  useEffect(()=>()=>exports.forEach(f=>URL.revokeObjectURL(f.url)),[exports]);
+ // A ranking picture belongs to the list it was made from: another category, folder or colour needs a new one.
+ const exportRun=useRef(0);
+ useEffect(()=>{exportRun.current++;if(exports.length){setExports([]);setNotice('')}},[kind,folder,look]);
  // A half-written review is kept on this device until it is saved or deliberately discarded.
  const [saved,setSaved]=useState(()=>readValue<QuestEntry>(DRAFT));const edited=useRef(false);
 const [draftFailed,setDraftFailed]=useState(false);
@@ -102,9 +114,11 @@ const [draftFailed,setDraftFailed]=useState(false);
  useEffect(()=>{if(open)dialog.current?.showModal();else dialog.current?.close()},[open]);
  function close(discard=false){photoRequest.current++;setPhotoBusy(false);if(draft&&edited.current&&!discard){if(!saveValue(DRAFT,draft)){setDraftFailed(true);return}setSaved(readValue<QuestEntry>(DRAFT));setNotice('未儲存嘅評鑑已暫存做草稿，可以喺上面繼續編輯。')}else if(discard)saveValue(DRAFT,null);edited.current=false;setDraft(null);setMetrics(null);setFolderForm(null)}
  function cancel(){if(draft&&edited.current&&!window.confirm('放棄未儲存嘅修改？'))return;close(true)}
- function openDraft(e:QuestEntry){edited.current=false;setDraft(e)}
- function commit(fn:(next:QuestData)=>void){const next=structuredClone(q);fn(next);onChange(next)}
- function patch(id:string,fn:(e:QuestEntry)=>QuestEntry|void){commit(n=>{const i=n.entries.findIndex(x=>x.id===id);if(i<0)return;const r=fn(n.entries[i]);if(r)n.entries[i]=r})}
+ /** The rating as it was when its form opened. */
+ const opened=useRef<QuestEntry|null>(null);
+ function openDraft(e:QuestEntry){edited.current=false;opened.current=e;setDraft(e)}
+ const commit=onChange;
+ function patch(id:string,fn:(e:QuestEntry)=>QuestEntry|void,label=''){const name=q.entries.find(e=>e.id===id)?.name;commit(n=>{const i=n.entries.findIndex(x=>x.id===id);if(i<0)return;const r=fn(n.entries[i]);if(r)n.entries[i]=r},label&&name?label+' '+name:'')}
  function switchKind(next:QuestKind){setKind(next);setFolder('all');setView('cards');setNotice('')}
  const folders=q.folders.filter(f=>f.kind===kind),all=q.entries.filter(e=>e.kind===kind),items=all.filter(e=>folder==='all'||e.folder===(folder==='none'?'':folder));
  const kindMetrics=q.metrics[kind];
@@ -114,15 +128,15 @@ const [draftFailed,setDraftFailed]=useState(false);
  // Per-person rating is hidden for now: everyone edits one shared score, written to both raters so averages stay equal.
  const mine=(e:QuestEntry)=>e.scores;
  const shared=(e:QuestEntry,id:string,v:number|null)=>e.people?RATERS.reduce((x,p)=>withPersonScore(x,p,id,v),e):{...e,scores:{...e.scores,[id]:v}};
- const setScore=(e:QuestEntry,id:string,v:number|null)=>patch(e.id,x=>shared(x,id,v));
- function erase(e:QuestEntry){if(window.confirm(`刪除「${e.name}」？可用頁面「撤銷」復原。`))commit(n=>{n.entries=n.entries.filter(x=>x.id!==e.id)})}
- function removeFolder(id:string){const selected=folders.find(f=>f.id===id);if(selected&&window.confirm(`刪除分類「${selected.name}」？入面嘅記錄會保留，移去「未分類」。`)){commit(n=>{n.folders=n.folders.filter(f=>f.id!==id);n.entries.forEach(e=>{if(e.folder===id)e.folder=''})});if(folder===id)setFolder('all')}}
+ const setScore=(e:QuestEntry,id:string,v:number|null)=>patch(e.id,x=>shared(x,id,v),'評分');
+ function erase(e:QuestEntry){if(window.confirm(`刪除「${e.name}」？會移入回收區，可以喺「資料管理」還原。`))commit(n=>binEntry(n,e.id),'刪除評分 '+e.name,`「${e.name.slice(0,20)}」已移入回收區，可到資料管理還原`)}
+ function removeFolder(id:string){const selected=folders.find(f=>f.id===id);if(selected&&window.confirm(`刪除分類「${selected.name}」？入面嘅記錄會保留，移去「未分類」。`)){commit(n=>{n.folders=n.folders.filter(f=>f.id!==id);n.entries.forEach(e=>{if(e.folder===id)e.folder=''})},'刪除分類 '+selected.name);if(folder===id)setFolder('all')}}
  const importable=stops.filter(s=>!s.deletedAt&&s.status!=='取消'&&stopKind[s.kind]===kind&&!q.entries.some(e=>e.kind===kind&&(e.name===s.title.slice(0,100)||s.title.includes(e.name))));
  const targetFolder=folder==='all'||folder==='none'?'':folder;const homeTrip=tripId&&tripId!=='demo'&&tripId!=='empty'?tripId:undefined;
- function importStops(){if(!importable.length)return;commit(n=>{for(const s of importable)n.entries.push({...stopToEntry(s,kind,tripName),folder:targetFolder,...(tripId&&tripId!=='empty'?{trip:tripId,stop:s.id}:{})})});setNotice(`已由「${tripName}」加入 ${importable.length} 項；原本喺收藏圖鑑嘅詳細評分已一併轉換。`)}
+ function importStops(){if(!importable.length)return;commit(n=>{for(const s of importable)n.entries.push({...stopToEntry(s,kind,tripName),folder:targetFolder,...(tripId&&tripId!=='empty'?{trip:tripId,stop:s.id}:{})})},'由行程匯入評分');setNotice(`已由「${tripName}」加入 ${importable.length} 項；原本喺收藏圖鑑嘅詳細評分已一併轉換。`)}
  async function photo(file:File){if(!draft)return;const request=++photoRequest.current;const entryId=draft.id;setPhotoBusy(true);try{const image=await compressPhoto(file);if(request===photoRequest.current){edited.current=true;setDraft(d=>d?.id===entryId?{...d,photo:image}:d)}}catch(e){if(request===photoRequest.current)setNotice(e instanceof Error?e.message:'未能讀取照片')}finally{if(request===photoRequest.current)setPhotoBusy(false)}}
- async function hotelPhotoChange(file:File,id:string){setPhotoBusy(true);try{const image=await compressPhoto(file);patch(id,e=>{e.photo=image})}catch(e){setNotice(e instanceof Error?e.message:'未能讀取照片')}finally{setPhotoBusy(false)}}
- async function exportRanking(){setExporting(true);setNotice('');try{const {exportQuestRanking}=await import('./quest-export');const files=await exportQuestRanking({kind,title:theme.title,folder:folder==='all'?'全部':folder==='none'?'未分類':folders.find(f=>f.id===folder)?.name||'',entries:ranked,metrics:kindMetrics,dark:navy});setExports(files.map(f=>({url:URL.createObjectURL(f.blob),name:f.name})));setNotice('排行榜 PNG 已準備好，按下面連結下載；每頁最多 20 項。')}catch(e){setNotice(e instanceof Error?e.message:'圖片匯出失敗')}finally{setExporting(false)}}
+ async function hotelPhotoChange(file:File,id:string){setPhotoBusy(true);try{const image=await compressPhoto(file);patch(id,e=>{e.photo=image},'酒店相片')}catch(e){setNotice(e instanceof Error?e.message:'未能讀取照片')}finally{setPhotoBusy(false)}}
+ async function exportRanking(){const run=exportRun.current;setExporting(true);setNotice('');try{const {exportQuestRanking}=await import('./quest-export');const files=await exportQuestRanking({kind,title:theme.title,folder:folder==='all'?'全部':folder==='none'?'未分類':folders.find(f=>f.id===folder)?.name||'',entries:ranked,metrics:kindMetrics,dark:navy});if(run!==exportRun.current)return;setExports(files.map(f=>({url:URL.createObjectURL(f.blob),name:f.name})));setNotice('排行榜 PNG 已準備好，按下面連結下載；每頁最多 20 項。')}catch(e){setNotice(e instanceof Error?e.message:'圖片匯出失敗')}finally{setExporting(false)}}
  const folderName=(id:string)=>folders.find(f=>f.id===id)?.name||'未分類';
 
  // ---------- Shared header ----------
@@ -154,10 +168,10 @@ const [draftFailed,setDraftFailed]=useState(false);
 
  // ---------- Food ----------
  function foodCard(e:QuestEntry){const t=score(e),g=questGrade(t),level=e.level||'spice',lv=level==='sweet'?e.sweet||'':e.spice;return <article className="q-food-card" id={'quest-'+e.id} key={e.id} style={{'--g':gradeColors[g]} as CSSProperties}>
-  <header><div><h3>{e.name}</h3>{e.category&&<span className="q-tag">{e.category}</span>}{(e.region||e.price)&&<p className="q-muted">{[e.region,e.price].filter(Boolean).join(' · ')}</p>}</div><Badge grade={g} word={tierWords[g]}/></header>
+  <header><div><h3>{e.name}</h3>{e.category&&<span className="q-tag">{e.category}</span>}{(e.region||e.price)&&<p className="q-muted">{[e.region,e.price&&priceText(e.price,e,budgetData)].filter(Boolean).join(' · ')}</p>}</div><Badge grade={g} word={tierWords[g]}/></header>
   {e.photo&&<Photo className="q-thumb" src={e.photo} alt={e.name+' 照片'}/>}
   {kindMetrics.map(m=><ScoreMetric key={m.id} name={m.name} label={`${e.name} ${m.name}`} icon={foodIcons[m.id]} value={mine(e)[m.id]} reverse={m.reverse} onChange={v=>setScore(e,m.id,v)}/>)}
-  {lv&&<div className="q-level-row"><span className="q-micon">{level==='sweet'?<Candy/>:<Flame/>}</span><span className="q-mname">{level==='sweet'?'甜度':'辣度'}</span><span className="q-mini-tag">級別</span><span className="q-level-chips">{(level==='sweet'?SWEET:SPICE).map(s=><button key={s} className={lv===s?'on':''} onClick={()=>patch(e.id,x=>{if(level==='sweet')x.sweet=lv===s?'':s;else x.spice=lv===s?'':s})}>{s}</button>)}</span></div>}
+  {lv&&<div className="q-level-row"><span className="q-micon">{level==='sweet'?<Candy/>:<Flame/>}</span><span className="q-mname">{level==='sweet'?'甜度':'辣度'}</span><span className="q-mini-tag">級別</span><span className="q-level-chips">{(level==='sweet'?SWEET:SPICE).map(s=><button key={s} className={lv===s?'on':''} onClick={()=>patch(e.id,x=>{if(level==='sweet')x.sweet=lv===s?'':s;else x.spice=lv===s?'':s},'改辣度甜度')}>{s}</button>)}</span></div>}
   <ScoreTotal value={t}/>
   {lv&&<p className="q-caption">綜合評分不含：{level==='sweet'?'甜度':'辣度'}</p>}
 
@@ -172,8 +186,8 @@ const [draftFailed,setDraftFailed]=useState(false);
   <header><Badge grade={g}/><h3>{e.name}{isRide(e)&&<span className="q-type-tag">機動遊戲</span>}</h3><span className="q-icon-btns"><button className="blue" aria-label={'編輯 '+e.name} onClick={()=>openDraft(structuredClone(e))}><Pencil/></button><button className="red" aria-label={'刪除 '+e.name} onClick={()=>erase(e)}><Trash2/></button></span></header>
   {e.region&&<p className="q-line"><MapPin/> {e.region}</p>}
   {e.seasons.length>0&&<p className="q-seasons">{e.seasons.map(s=><span key={s} className={SEASON_CLASS[s]}>{s}</span>)}</p>}
-  {e.ticket&&<p className="q-line"><Ticket/><span className="q-mini-label">門票</span>{e.ticket}</p>}
-  {e.ride&&<p className="q-line"><Ticket/><span className="q-mini-label">項目</span>{e.ride}</p>}
+  {e.ticket&&<p className="q-line"><Ticket/><span className="q-mini-label">門票</span>{priceText(e.ticket,e,budgetData)}</p>}
+  {e.ride&&<p className="q-line"><Ticket/><span className="q-mini-label">項目</span>{priceText(e.ride,e,budgetData)}</p>}
   {e.duration&&<p className="q-line"><Clock/><span className="q-mini-label">時長</span>{e.duration}</p>}
   {e.photo&&<Photo className="q-thumb" src={e.photo} alt={e.name+' 照片'}/>}
   <div className="q-score-list">{ms.map(m=><ScoreMetric key={m.id} name={m.name} label={`${e.name} ${m.name}`} icon={spotIcons[m.id]} value={mine(e)[m.id]} reverse={m.reverse} onChange={v=>setScore(e,m.id,v)}/>)}</div><ScoreTotal value={t}/>
@@ -193,7 +207,7 @@ const [draftFailed,setDraftFailed]=useState(false);
  // ---------- Hotel ----------
  const hotelList=items.length?cards:[];
  const hotel=all.find(e=>e.id===hotelId)||hotelList[0]||null;
- function createHotel(){const name=newHotel.trim();if(!name)return;const e={...newQuestEntry('hotel',targetFolder),trip:homeTrip,name:name.slice(0,100)};commit(n=>{n.entries.push(e)});setHotelId(e.id);setNewHotel('')}
+ function createHotel(){const name=newHotel.trim();if(!name)return;const e={...newQuestEntry('hotel',targetFolder),trip:homeTrip,name:name.slice(0,100)};commit(n=>{n.entries.push(e)},'新增酒店 '+e.name);setHotelId(e.id);setNewHotel('')}
  function hotelView(){const t=hotel?score(hotel):null,g=questGrade(t);const counted=hotel?activeMetrics(hotel).filter(m=>typeof hotel.scores[m.id]==='number').length:0;
   return <div className="q-hotel">
   <section className="q-panel q-hotel-list">
@@ -202,30 +216,30 @@ const [draftFailed,setDraftFailed]=useState(false);
    <p className="q-muted">{all.length?'揀一間酒店開始評分':'未有酒店：喺上面輸入第一間酒店名稱就可以開始評分。'}</p>
    {folders.length>0&&<div className="q-folder-box"><div className="q-folder-tabs"><button className={folder==='all'?'on':''} onClick={()=>setFolder('all')}>全部</button>{folders.map(f=><button key={f.id} className={folder===f.id?'on':''} onClick={()=>setFolder(f.id)}>{f.name}</button>)}{all.some(e=>!e.folder)&&folders.length>0&&<button className={folder==='none'?'on':''} onClick={()=>setFolder('none')}>未分類</button>}</div>
     </div>}
-   <div className="q-hotel-items">{hotelList.map(e=>{const s=score(e),gr=questGrade(s);return <div key={e.id} id={'quest-'+e.id} className={'q-hotel-item'+(hotel?.id===e.id?' on':'')}><button className="q-hotel-pick" onClick={()=>setHotelId(e.id)}><strong>{e.name}</strong><span className="q-hotel-meta"><Stars value={s}/><span className="q-grade-chip"><b>{gr==='—'?'?':gr}</b>級</span><span>{s===null?'待評':num(s)+' 分'}</span></span><small>{e.room&&`房型「${e.room}」`}{e.room&&e.price&&' · '}{e.price&&<><b className="q-num">{priceUnit(e.price).text}</b>／晚</>}</small></button><button className="q-x" aria-label={'刪除 '+e.name} onClick={()=>erase(e)}><X/></button></div>})}{!hotelList.length&&<p className="q-muted q-pad">{all.length?'呢個分類未有酒店。':''}</p>}</div>
+   <div className="q-hotel-items">{hotelList.map(e=>{const s=score(e),gr=questGrade(s);return <div key={e.id} id={'quest-'+e.id} className={'q-hotel-item'+(hotel?.id===e.id?' on':'')}><button className="q-hotel-pick" onClick={()=>setHotelId(e.id)}><strong>{e.name}</strong><span className="q-hotel-meta"><Stars value={s}/><span className="q-grade-chip"><b>{gr==='—'?'?':gr}</b>級</span><span>{s===null?'待評':num(s)+' 分'}</span></span><small>{e.room&&`房型「${e.room}」`}{e.room&&e.price&&' · '}{e.price&&<><b className="q-num">{priceText(priceUnit(e.price).text,e,budgetData)}</b>／晚</>}</small></button><button className="q-x" aria-label={'刪除 '+e.name} onClick={()=>erase(e)}><X/></button></div>})}{!hotelList.length&&<p className="q-muted q-pad">{all.length?'呢個分類未有酒店。':''}</p>}</div>
    <details className="q-hotel-settings"><summary>分類同評分指標</summary><p className="q-muted">分類用嚟將酒店分組，例如「東京酒店」「北疆酒店」。</p><div className="q-folder-actions"><button className="q-btn" onClick={()=>setFolderForm({id:'',name:''})}><Plus/> 新增分類</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>setFolderForm({id:folder,name:folderName(folder)})}>分類改名</button><button className="q-btn" disabled={!folders.some(f=>f.id===folder)} onClick={()=>removeFolder(folder)}>刪除分類</button><button className="q-btn" onClick={()=>setMetrics(structuredClone(kindMetrics))}><SlidersHorizontal/> 評分指標</button></div></details>
   </section>
   {hotel?<>
   <section className="q-panel q-hotel-stats">
    <h3 className="q-panel-title">能力值評分 <span>STAT SCORES</span></h3><p className="q-muted">{kindMetrics.filter(m=>m.id!=='breakfast').length} 項必評；早餐選填，關閉後不計入綜合分</p>
    <div className="q-hotel-name"><h3>{hotel.name}</h3><button className="q-rename" aria-label="編輯酒店名稱同記入旅費" title="改名、記入旅費" onClick={()=>openDraft(structuredClone(hotel))}><Pencil/></button><Stars value={t}/><span className="q-letter" style={{'--g':gradeColors[g]} as CSSProperties}>{g==='—'?'?':g}</span></div>
-   <button className="q-btn" onClick={()=>{if(window.confirm(`重置「${hotel.name}」嘅評分？`))patch(hotel.id,e=>{const r=e.people?RATERS.reduce((x,p)=>withPersonReset(x,p),e):e;r.scores={};return r})}}>重置分數</button>
-   <div className="q-hotel-fields"><label><BedDouble/><LazyText aria-label="房型" placeholder="房型" maxLength={150} value={hotel.room} onSave={v=>patch(hotel.id,e=>{e.room=v})}/></label><label><BadgeDollarSign/><CurrencyPick entry={hotel} data={budgetData} onChange={p=>patch(hotel.id,e=>({...e,...p}))}/><LazyText className="q-num-input" aria-label="每晚價格" placeholder="每晚價格" maxLength={150} value={hotel.price} onSave={v=>patch(hotel.id,e=>{e.price=v})}/><small>／晚</small></label></div>
-   {kindMetrics.map(m=><ScoreMetric key={m.id} name={m.name} label={m.name} icon={hotelIcons[m.id]} value={mine(hotel)[m.id]} disabled={m.id==='breakfast'&&!hotel.breakfast} onChange={v=>setScore(hotel,m.id,v)} extra={m.id==='breakfast'?<><button className={'q-use'+(hotel.breakfast?' on':'')} onClick={()=>patch(hotel.id,e=>{e.breakfast=!e.breakfast})}><i/>{hotel.breakfast?'使用中':'未使用'}</button><small>{hotel.breakfast?'計分':'不計分'}</small></>:undefined}/>)}
+   <button className="q-btn" onClick={()=>{if(window.confirm(`重置「${hotel.name}」嘅評分？`))patch(hotel.id,e=>{const r=e.people?RATERS.reduce((x,p)=>withPersonReset(x,p),e):e;r.scores={};return r},'重置評分')}}>重置分數</button>
+   <div className="q-hotel-fields"><label><BedDouble/><LazyText key={'room'+hotel.id} aria-label="房型" placeholder="房型" maxLength={150} value={hotel.room} onSave={v=>patch(hotel.id,e=>{e.room=v},'房型')}/></label><label><BadgeDollarSign/><CurrencyPick entry={hotel} data={budgetData} onChange={p=>patch(hotel.id,e=>({...e,...p}),'改貨幣')}/><LazyText key={'price'+hotel.id} className="q-num-input" aria-label="每晚價格" placeholder="每晚價格" maxLength={150} value={hotel.price} onSave={v=>patch(hotel.id,e=>{e.price=v},'每晚價格')}/><small>／晚</small></label></div>
+   {kindMetrics.map(m=><ScoreMetric key={m.id} name={m.name} label={m.name} icon={hotelIcons[m.id]} value={mine(hotel)[m.id]} disabled={m.id==='breakfast'&&!hotel.breakfast} onChange={v=>setScore(hotel,m.id,v)} extra={m.id==='breakfast'?<><button className={'q-use'+(hotel.breakfast?' on':'')} onClick={()=>patch(hotel.id,e=>{e.breakfast=!e.breakfast},'早餐計分')}><i/>{hotel.breakfast?'使用中':'未使用'}</button><small>{hotel.breakfast?'計分':'不計分'}</small></>:undefined}/>)}
    <ScoreTotal value={t}/>
 
    <p className="q-caption">綜合 <ScoreNumber value={t}/> 分 · {hotelWords[g]} · 已計 {counted} 項 · 早餐{hotel.breakfast?'計入':'未計'}</p>
  
   </section>
   <section className="q-panel q-hotel-side">
-   <div className="q-panel-head"><h3 className="q-panel-title">酒店早餐 <span>BREAKFAST</span></h3><button className="q-dash-tag" onClick={()=>patch(hotel.id,e=>{e.breakfast=!e.breakfast})}>{hotel.breakfast?'使用中 · 計分':'未使用 · 不計分'}</button></div>
+   <div className="q-panel-head"><h3 className="q-panel-title">酒店早餐 <span>BREAKFAST</span></h3><button className="q-dash-tag" onClick={()=>patch(hotel.id,e=>{e.breakfast=!e.breakfast},'早餐計分')}>{hotel.breakfast?'使用中 · 計分':'未使用 · 不計分'}</button></div>
    <p className="q-muted">早餐選項，未使用可關閉評分；可上傳專屬照片</p>
    <div className="q-breakfast">{hotel.photo?<Photo className="q-breakfast-img" src={hotel.photo} alt={hotel.name+' 早餐照片'}/>:<button className="q-photo-empty" onClick={()=>hotelPhoto.current?.click()}><Coffee/>上傳早餐照片</button>}
     <div className="q-photo-bar"><span className="q-photo-label">{hotel.name}<span className="q-grade-chip"><b>{g==='—'?'?':g}</b>級</span><ScoreNumber value={t}/><small>分</small></span>{hotel.photo&&<button className="q-btn" disabled={photoBusy} onClick={()=>hotelPhoto.current?.click()}>{photoBusy?'處理中…':'更換照片'}</button>}</div>
     <input ref={hotelPhoto} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void hotelPhotoChange(f,hotel.id);e.target.value=''}}/></div>
-   <div className="q-review"><h4 className="q-sub-title">住後感 <span>STAY REVIEW</span></h4><LazyText multiline aria-label="住後感" maxLength={3000} placeholder="— 住後感，每行一點" value={hotel.review} onSave={v=>patch(hotel.id,e=>{e.review=v})}/><p className="q-caption"><span>{hotel.breakfast?'早餐計分中':'早餐未使用'} · 住後感可補位記錄整體評價</span><span>{hotel.review.length} 字</span></p></div>
-   <h4 className="q-panel-title small">屬性 / 技能備註 <span>SKILL NOTES</span></h4><LazyText multiline aria-label="屬性／技能備註" maxLength={3000} placeholder="— 設施、交通、附近好去處" value={hotel.notes} onSave={v=>patch(hotel.id,e=>{e.notes=v})}/><p className="q-caption"><span>備註會自動存檔</span><span>{hotel.notes.length} 字</span></p>
-   <label className="q-move">所屬分類<select value={hotel.folder} onChange={e=>{const v=e.target.value;patch(hotel.id,x=>{x.folder=v})}}><option value="">未分類</option>{folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+   <div className="q-review"><h4 className="q-sub-title">住後感 <span>STAY REVIEW</span></h4><LazyText key={'review'+hotel.id} multiline aria-label="住後感" maxLength={3000} placeholder="— 住後感，每行一點" value={hotel.review} onSave={v=>patch(hotel.id,e=>{e.review=v},'住後感')}/><p className="q-caption"><span>{hotel.breakfast?'早餐計分中':'早餐未使用'} · 住後感可補位記錄整體評價</span><span>{hotel.review.length} 字</span></p></div>
+   <h4 className="q-panel-title small">屬性 / 技能備註 <span>SKILL NOTES</span></h4><LazyText key={'notes'+hotel.id} multiline aria-label="屬性／技能備註" maxLength={3000} placeholder="— 設施、交通、附近好去處" value={hotel.notes} onSave={v=>patch(hotel.id,e=>{e.notes=v},'酒店備註')}/><p className="q-caption"><span>備註會自動存檔</span><span>{hotel.notes.length} 字</span></p>
+   <label className="q-move">所屬分類<select value={hotel.folder} onChange={e=>{const v=e.target.value;patch(hotel.id,x=>{x.folder=v},'轉分類')}}><option value="">未分類</option>{folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
   </section></>:<section className="q-panel q-hotel-empty"><BedDouble/><p>喺左邊建立或者揀一間酒店，就可以開始評分。</p></section>}
  </div>}
 
@@ -233,14 +247,14 @@ const [draftFailed,setDraftFailed]=useState(false);
 
  // ---------- Dialog forms ----------
  const isNew=!!draft&&!q.entries.some(e=>e.id===draft.id);
- function save(e:React.FormEvent){e.preventDefault();if(!draft||photoBusy)return;const entry={...draft,name:draft.name.trim()};if(!entry.name)return;commit(n=>{const i=n.entries.findIndex(x=>x.id===entry.id);if(i<0)n.entries.push(entry);else n.entries[i]=entry});close(true)}
+ function save(e:React.FormEvent){e.preventDefault();if(!draft||photoBusy)return;const entry={...draft,name:draft.name.trim()};if(!entry.name)return;commit(n=>{const i=n.entries.findIndex(x=>x.id===entry.id);if(i<0)n.entries.push(entry);else n.entries[i]=saveOver(opened.current||entry,entry,n.entries[i],[['scores','people'],['price','ticket','ride','currency'],['trip','stop','nights'],['spice','sweet','level']])},(isNew?'新增評分 ':'修改評分 ')+entry.name);close(true)}
  const set=(p:Partial<QuestEntry>)=>{edited.current=true;setDraft(d=>d?{...d,...p}:d)};
  const setDraftScore=(id:string,v:number|null)=>{edited.current=true;setDraft(d=>d?shared(d,id,v):d)};
  function foodForm(d:QuestEntry){const level=d.level||'spice';return <form onSubmit={save} className="q-form">{draftFailed&&<p role="alert">草稿未能儲存，離開前請先複製內容。</p>}
   <h2 className="q-form-title">{isNew?'新增美食':'編輯美食'}</h2>
   <label>名稱<input required maxLength={100} value={d.name} onChange={e=>set({name:e.target.value})} placeholder="例：炒粿條"/></label>
-  <label>分類<select value={d.category} onChange={e=>set({category:e.target.value})}>{[...new Set([...FOOD_TYPES,d.category].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></label>
-  <label>分類<select value={d.folder} onChange={e=>set({folder:e.target.value})}><option value="">未分類</option>{folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+  <label>種類<select value={d.category} onChange={e=>set({category:e.target.value})}>{[...new Set([...FOOD_TYPES,d.category].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></label>
+  <label>所屬分類<select value={d.folder} onChange={e=>set({folder:e.target.value})}><option value="">未分類</option>{folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
   <label>價錢（全單，可選填）<span className="q-money"><CurrencyPick entry={d} data={budgetData} onChange={set}/><input maxLength={150} value={d.price} onChange={e=>set({price:e.target.value})} placeholder="例：68"/></span></label>
   <BudgetMore entry={d} data={budgetData} trips={trips} onChange={set}/>
   <div className="q-field"><span>圖片（可選）</span><div className="q-row"><label className="q-btn q-file">上傳圖片<input type="file" hidden accept="image/png,image/jpeg,image/webp" disabled={photoBusy} onChange={e=>{const f=e.target.files?.[0];if(f)void photo(f);e.target.value=''}}/></label><button type="button" className="q-btn" disabled={!d.photo} onClick={()=>set({photo:''})}>移除圖片</button>{photoBusy&&<small>處理中…</small>}</div>{d.photo&&<Photo className="q-thumb" src={d.photo} alt="圖片預覽"/>}</div>
@@ -278,7 +292,7 @@ const [draftFailed,setDraftFailed]=useState(false);
   {header}
   {kind==='hotel'&&<div className="q-stripe" aria-hidden="true"/>}
   {tabs}
-  {saved&&!draft&&<div className="q-notice q-draft-offer"><span>有一份 {ago(saved.at)} 未儲存嘅評鑑草稿「{saved.value.name||'未命名'}」</span><button className="q-btn q-green" onClick={()=>{const d=saved.value;setKind(d.kind);edited.current=true;setDraft(d);setSaved(null)}}>繼續編輯</button><button className="q-btn" onClick={()=>{saveValue(DRAFT,null);setSaved(null)}}>捨棄</button></div>}
+  {saved&&!draft&&<div className="q-notice q-draft-offer"><span>有一份 {ago(saved.at)} 未儲存嘅評鑑草稿「{saved.value.name||'未命名'}」</span><button className="q-btn q-green" onClick={()=>{const d=saved.value;setKind(d.kind);edited.current=true;opened.current=q.entries.find(e=>e.id===d.id)||d;setDraft(d);setSaved(null)}}>繼續編輯</button><button className="q-btn" onClick={()=>{saveValue(DRAFT,null);setSaved(null)}}>捨棄</button></div>}
   {view==='rank'?<>{kind!=='spot'&&kind!=='hotel'&&folderChips}{ranking}</>:kind==='hotel'?hotelView():kind==='food'?foodView:spotView}
   {notice&&<p role="status" className="q-notice">{notice}</p>}
   {exports.length>0&&<div className="q-downloads">{exports.map((f,i)=><a key={f.url} href={f.url} download={f.name}>↓ 下載排行榜 PNG · 第 {i+1} 頁</a>)}</div>}
@@ -286,8 +300,8 @@ const [draftFailed,setDraftFailed]=useState(false);
   <dialog ref={dialog} className={`q-modal quest qk-${kind}${navy?' q-navy':''}`} onInput={()=>{edited.current=true}} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();if(draft)cancel();else close()}}>
    {(draft||folderForm||metrics)&&<button type="button" className="q-close" aria-label="關閉" onClick={()=>draft?cancel():close()}><X/></button>}
    {draft&&(draft.kind==='food'?foodForm(draft):draft.kind==='spot'?spotForm(draft):hotelForm(draft))}
-   {folderForm&&<form className="q-form" onSubmit={e=>{e.preventDefault();const name=folderForm.name.trim();if(!name)return;commit(n=>{if(folderForm.id)n.folders.find(f=>f.id===folderForm.id)!.name=name;else n.folders.push({id:crypto.randomUUID(),name,kind})});close()}}><h2 className="q-form-title">{folderForm.id?'分類改名':'新增分類'}</h2><label>分類名稱<input required maxLength={60} value={folderForm.name} onChange={e=>setFolderForm({...folderForm,name:e.target.value})} placeholder="例如 北疆美食／東京酒店"/></label><div className="q-form-actions"><button type="button" className="q-btn" onClick={()=>close()}>取消</button><button className="q-btn q-green">儲存</button></div></form>}
-   {metrics&&<form className="q-form" onSubmit={e=>{e.preventDefault();if(!metrics.length||metrics.some(m=>!m.name.trim()))return;commit(n=>{n.metrics[kind]=metrics.map(m=>({...m,name:m.name.trim()}))});close()}}><h2 className="q-form-title">評分指標</h2><p className="q-muted">改動會套用到呢個類別全部記錄。「低分更好」會用「10 − 原分」計綜合分；新增指標會令未評齊項目顯示待評。</p>{metrics.map((m,i)=><div className="q-metric-editor" key={m.id}><input aria-label="指標顏色" type="color" value={metricColor(m)} onChange={e=>setMetrics(metrics.map((x,j)=>j===i?{...x,color:e.target.value}:x))}/><input aria-label="指標名稱" required maxLength={35} value={m.name} onChange={e=>setMetrics(metrics.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/><button type="button" className="q-btn" onClick={()=>setMetrics(metrics.map((x,j)=>j===i?{...x,reverse:!x.reverse}:x))}>{m.reverse?'低分更好':'高分更好'}</button><button type="button" className="q-btn" disabled={metrics.length<=1||kind==='hotel'&&m.id==='breakfast'} onClick={()=>{if(window.confirm('停用呢個評分指標？原有分數仍保留喺備份。'))setMetrics(metrics.filter((_,j)=>j!==i))}}>移除</button></div>)}<div className="q-form-actions"><button type="button" className="q-btn" disabled={metrics.length>=12} onClick={()=>setMetrics([...metrics,{id:crypto.randomUUID(),name:'新指標',color:'#8b77d8',reverse:false}])}><Plus/> 新增指標</button><button className="q-btn q-green">儲存指標</button></div></form>}
+   {folderForm&&<form className="q-form" onSubmit={e=>{e.preventDefault();const name=folderForm.name.trim();if(!name)return;commit(n=>{const f=n.folders.find(x=>x.id===folderForm.id);if(f)f.name=name;else n.folders.push({id:crypto.randomUUID(),name,kind})},(folderForm.id?'分類改名 ':'新增分類 ')+name);close()}}><h2 className="q-form-title">{folderForm.id?'分類改名':'新增分類'}</h2><label>分類名稱<input required maxLength={60} value={folderForm.name} onChange={e=>setFolderForm({...folderForm,name:e.target.value})} placeholder="例如 北疆美食／東京酒店"/></label><div className="q-form-actions"><button type="button" className="q-btn" onClick={()=>close()}>取消</button><button className="q-btn q-green">儲存</button></div></form>}
+   {metrics&&<form className="q-form" onSubmit={e=>{e.preventDefault();if(!metrics.length||metrics.some(m=>!m.name.trim()))return;commit(n=>{n.metrics[kind]=metrics.map(m=>({...m,name:m.name.trim()}))},'改評分指標');close()}}><h2 className="q-form-title">評分指標</h2><p className="q-muted">改動會套用到呢個類別全部記錄。「低分更好」會用「10 − 原分」計綜合分；新增指標會令未評齊項目顯示待評。</p>{metrics.map((m,i)=><div className="q-metric-editor" key={m.id}><input aria-label="指標顏色" type="color" value={metricColor(m)} onChange={e=>setMetrics(metrics.map((x,j)=>j===i?{...x,color:e.target.value}:x))}/><input aria-label="指標名稱" required maxLength={35} value={m.name} onChange={e=>setMetrics(metrics.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/><button type="button" className="q-btn" onClick={()=>setMetrics(metrics.map((x,j)=>j===i?{...x,reverse:!x.reverse}:x))}>{m.reverse?'低分更好':'高分更好'}</button><button type="button" className="q-btn" disabled={metrics.length<=1||kind==='hotel'&&m.id==='breakfast'} onClick={()=>{if(window.confirm('停用呢個評分指標？原有分數仍保留喺備份。'))setMetrics(metrics.filter((_,j)=>j!==i))}}>移除</button></div>)}<div className="q-form-actions"><button type="button" className="q-btn" disabled={metrics.length>=12} onClick={()=>setMetrics([...metrics,{id:crypto.randomUUID(),name:'新指標',color:'#8b77d8',reverse:false}])}><Plus/> 新增指標</button><button className="q-btn q-green">儲存指標</button></div></form>}
   </dialog>
  </section>
 }

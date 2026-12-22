@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { kinds, dateAt, amount, tripPeople, type Data, type Trip, type Stop, type Expense, type Money } from "./model";
 import { currencies } from "./extras";
+import { referenceRate } from "./rates";
 import { colorOf, travelIcon } from "./plan-visual";
 import type { QuestData, QuestEntry } from "./quest-model";
 import "./budget.css";
@@ -8,8 +9,6 @@ import "./budget.css";
 // expenses in 旅費帳簿 by themselves (one per source, id "auto-…", field `source`), so nobody adds them up by hand.
 
 export const LEG_MODES = ["步行", "地鐵", "巴士", "的士", "網約車", "高鐵", "火車", "電車", "自駕", "單車", "船", "飛機"];
-export const CATEGORY_LABEL: Record<string, string> = { 美食: "餐飲", 酒店: "住宿", 購物: "購物" };
-const label = (k: string) => CATEGORY_LABEL[k] || k;
 const iso = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const liveStops = (t: Trip) => t.stops.filter((s) => !s.deletedAt && s.status !== "取消");
 
@@ -46,6 +45,13 @@ export function autoSources(t: Trip, d?: Data): Source[] {
     });
   }
   return out;
+}
+
+/** Ledger name of a row. The fare after the last stop of a day has no next stop, so it reads as the way back.
+ * This is added when shown, not stored: devices on an older version of the site would keep rewriting a stored name. */
+export function expenseTitle(e: Expense, t: Trip) {
+  const from = e.source?.startsWith("leg:") && liveStops(t).find((s) => "leg:" + s.id === e.source);
+  return from && !nextStop(t, from) ? e.title + " → 回程" : e.title;
 }
 
 /** HKD per unit: the trip's saved rate, then the rate already on this row, then the latest hand-entered row in that currency. */
@@ -106,7 +112,7 @@ export function parsePrice(text: string, fallback: string): Money | undefined {
   text = priceUnit(text).text;
   const raw = (text || "").replace(/,/g, "").trim();
   // Accept one amount with a supported currency marker, never extract a digit from prose.
-  const marker = "(?:" + currencies.join("|") + "|HK\\$|NT\\$|US\\$|S\\$|A\\$|RMB|港幣|港元|港紙|新台幣|台幣|美元|美金|新加坡|澳元|澳幣|日圓|日元|円|韓圜|韓元|泰銖|歐元|英鎊|人民幣|元|蚊|[¥￥₩฿€£$])";
+  const marker = "(?:MOP\\$|" + currencies.join("|") + "|HK\\$|NT\\$|US\\$|S\\$|A\\$|RMB|越南盾|澳門幣|澳門元|葡幣|迪拉姆|迪拜幣|杜拜幣|港幣|港元|港紙|新台幣|台幣|美元|美金|新加坡|澳元|澳幣|日圓|日元|円|韓圜|韓元|泰銖|歐元|英鎊|人民幣|元|蚊|[¥￥₩฿€£₫$])";
   const original = (text || "").trim();
   const markers = original.match(new RegExp(marker, "gi")) || [];
   if (markers.length > 1) return undefined;
@@ -122,6 +128,9 @@ export function parsePrice(text: string, fallback: string): Money | undefined {
     else if (/NT\$|台幣|新台幣/.test(up)) currency = "TWD";
     else if (/US\$|美元|美金/.test(up)) currency = "USD";
     else if (/S\$|新加坡/.test(up)) currency = "SGD";
+    else if (/澳門幣|澳門元|葡幣/.test(up)) currency = "MOP";
+    else if (/₫|越南盾/.test(up)) currency = "VND";
+    else if (/迪拉姆|迪拜幣|杜拜幣/.test(up)) currency = "AED";
     else if (/A\$|澳元|澳幣/.test(up)) currency = "AUD";
     else if (/円|日圓|日元/.test(up)) currency = "JPY";
     else if (/₩|韓圜|韓元/.test(up)) currency = "KRW";
@@ -188,7 +197,9 @@ export function questCurrency(e: QuestEntry, d?: Data) {
   return parsePrice(text, fallback)?.currency || fallback;
 }
 
-/** Rows in the ledger that look like the same spending twice: same day and same HKD amount, or same day and same name. */
+/** Rows in the ledger that look like the same spending twice: same day and same HKD amount, or same day and same name.
+ * Two rides, two museum tickets or two hand-typed fares often cost the same, so the amount alone is only a clue between
+ * different kinds of rows. A leg is named after both its stops, so it only matches a stop's name when the whole name is equal. */
 export function likelyDuplicates(t: Trip): Set<string> {
   const live = t.expenses.filter((e) => !e.deletedAt);
   const out = new Set<string>();
@@ -196,11 +207,16 @@ export function likelyDuplicates(t: Trip): Set<string> {
   for (let i = 0; i < live.length; i++)
     for (let j = i + 1; j < live.length; j++) {
       const a = live[i], b = live[j];
-      if (a.date !== b.date) continue;
+      if (a.date !== b.date || (a.status === "退款") !== (b.status === "退款")) continue;
       const ha = a.amount * a.rate, hb = b.amount * b.rate;
-      const sameMoney = ha >= 30 && Math.abs(ha - hb) <= Math.max(1, ha * 0.01);
+      const close = Math.abs(ha - hb) <= Math.max(1, ha * 0.01);
+      const ka = a.source?.split(":")[0], kb = b.source?.split(":")[0];
+      const moneyCounts = ka && kb ? ka !== kb && a.category === b.category : ka || kb ? true : a.category !== "交通" || b.category !== "交通";
+      const sameMoney = ha >= 30 && close && moneyCounts;
       const na = norm(a.title), nb = norm(b.title);
-      const sameName = na.length > 1 && (na === nb || na.includes(nb) && nb.length > 1 || nb.includes(na));
+      const partOf = na.includes(nb) || nb.includes(na);
+      const leg = ka === "leg" || kb === "leg";
+      const sameName = na.length > 1 && nb.length > 1 && (na === nb || (partOf && (!leg || (close && !(ka && kb)))));
       if (sameMoney || sameName) out.add(a.id).add(b.id);
     }
   return out;
@@ -293,7 +309,7 @@ export function tripCurrency(t: Trip) {
 }
 
 /** Currency a new expense starts in: the one last used on this trip, else the one its prices use, else a guess from the time zone. */
-const ZONE_CURRENCY: Record<string, string> = { "Asia/Tokyo": "JPY", "Asia/Taipei": "TWD", "Asia/Shanghai": "CNY", "Asia/Urumqi": "CNY", "Asia/Chongqing": "CNY", "Asia/Seoul": "KRW", "Asia/Bangkok": "THB", "Asia/Singapore": "SGD", "Asia/Kuala_Lumpur": "MYR", "Asia/Manila": "PHP", "Asia/Jakarta": "IDR", "Asia/Bali": "IDR", "Asia/Makassar": "IDR", "Asia/Kolkata": "INR", "Europe/London": "GBP", "Europe/Zurich": "CHF", "Europe/Stockholm": "SEK", "Europe/Oslo": "NOK", "Europe/Copenhagen": "DKK", "Europe/Prague": "CZK", "Europe/Budapest": "HUF", "Europe/Warsaw": "PLN", "Europe/Istanbul": "TRY", "Atlantic/Reykjavik": "ISK", "America/Mexico_City": "MXN", "America/Sao_Paulo": "BRL", "Africa/Johannesburg": "ZAR", "Pacific/Auckland": "NZD", "America/Toronto": "CAD", "America/Vancouver": "CAD" };
+const ZONE_CURRENCY: Record<string, string> = { "Asia/Tokyo": "JPY", "Asia/Taipei": "TWD", "Asia/Shanghai": "CNY", "Asia/Urumqi": "CNY", "Asia/Chongqing": "CNY", "Asia/Seoul": "KRW", "Asia/Bangkok": "THB", "Asia/Singapore": "SGD", "Asia/Kuala_Lumpur": "MYR", "Asia/Manila": "PHP", "Asia/Jakarta": "IDR", "Asia/Bali": "IDR", "Asia/Makassar": "IDR", "Asia/Kolkata": "INR", "Asia/Calcutta": "INR", "Asia/Ho_Chi_Minh": "VND", "Asia/Saigon": "VND", "Asia/Macau": "MOP", "Asia/Dubai": "AED", "Europe/London": "GBP", "Europe/Zurich": "CHF", "Europe/Stockholm": "SEK", "Europe/Oslo": "NOK", "Europe/Copenhagen": "DKK", "Europe/Prague": "CZK", "Europe/Budapest": "HUF", "Europe/Warsaw": "PLN", "Europe/Istanbul": "TRY", "Atlantic/Reykjavik": "ISK", "America/Mexico_City": "MXN", "America/Sao_Paulo": "BRL", "Africa/Johannesburg": "ZAR", "Pacific/Auckland": "NZD", "America/Toronto": "CAD", "America/Vancouver": "CAD" };
 export function zoneCurrency(zone?: string) {
   if (!zone) return "";
   if (ZONE_CURRENCY[zone]) return ZONE_CURRENCY[zone];
@@ -301,6 +317,12 @@ export function zoneCurrency(zone?: string) {
   if (zone.startsWith("America/")) return "USD";
   if (zone.startsWith("Europe/")) return "EUR";
   return "";
+}
+/** Currency a price on a stop or a leg starts in: the one this trip's prices use, else the local money.
+ * Unlike usualCurrency it ignores the last ledger row, because a flight paid in HKD says nothing about prices on the spot. */
+export function placeCurrency(t: Trip) {
+  const used = tripCurrency(t);
+  return used !== "HKD" ? used : zoneCurrency(t.timezone) || "HKD";
 }
 export function usualCurrency(t: Trip): { currency: string; rate?: number } {
   const last = t.expenseCurrency || "";
@@ -352,9 +374,9 @@ export function LegForm({ trip, stop, onSave, onCancel }: { trip: Trip; stop: St
         onSave(mode, m, readMoney(f, "fare"));
       }}
     >
-      <h2>點樣去下一站？</h2>
+      <h2>{next ? "點樣去下一站？" : "點樣返去？"}</h2>
       <p className="leg-route">
-        {stop.title} <b>→</b> {next ? next.title : "下一站"}
+        {stop.title} <b>→</b> {next ? next.title : "回程（當日最後一站）"}
       </p>
       <div className="leg-modes" role="radiogroup" aria-label="交通工具">
         {modes.map((k) => (
@@ -366,7 +388,7 @@ export function LegForm({ trip, stop, onSave, onCancel }: { trip: Trip; stop: St
         ))}
       </div>
       <div className="form-grid">
-        <MoneyField prefix="fare" label="車費（全單）" value={stop.fare} fallback={tripCurrency(trip)} />
+        <MoneyField prefix="fare" label="車費（全單）" value={stop.fare} fallback={placeCurrency(trip)} />
         <label className="field">
           <span>預留分鐘</span>
           <input name="minutes" type="number" min="0" max="1440" defaultValue={stop.minutes} />
@@ -420,10 +442,10 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
               <div key={k} className={"cat-budget-row " + (over ? "over" : "")} style={{ "--kc": colorOf(k) } as React.CSSProperties}>
                 <div className="cat-budget-name">
                   <span aria-hidden="true">{kinds[k] || "💰"}</span>
-                  <b>{label(k)}</b>
+                  <b>{k}</b>
                 </div>
-                <div className="cat-budget-bar" aria-hidden="true">
-                  <i style={{ width: (cap > 0 ? pct : used > 0 ? 100 : 0) + "%" }} />
+                <div className={"cat-budget-bar" + (cap > 0 ? "" : " no-cap")} aria-hidden="true">
+                  {cap > 0 && <i style={{ width: pct + "%" }} />}
                 </div>
                 <div className="cat-budget-nums">
                   <span>
@@ -438,19 +460,19 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
           })}
         </div>
       ) : (
-        <p className="muted">未有支出。可以先幫餐飲、住宿、交通等各自設定預算。</p>
+        <p className="muted">未有支出。可以先幫美食、酒店、交通等各自設定預算。</p>
       )}
       {planned > 0 && Math.abs(planned - trip.budget) > 0.5 && (
         <small className="muted">
-          分類預算加埋 HKD {amount(planned)}，全程預算係 HKD {amount(trip.budget)}。
+          分類預算加埋 HKD {amount(planned)}，{trip.budget > 0 ? `全程預算係 HKD ${amount(trip.budget)}。` : "全程預算未設定。"}
         </small>
       )}
     </section>
   );
 }
 
-/** Asks for (and tries to fetch) exchange rates for automatic prices in a foreign currency. */
-export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; onRate: (cur: string, rate: number) => void }) {
+/** Asks for (and tries to fetch) exchange rates for automatic prices in a foreign currency. `auto` marks a rate nobody typed. */
+export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; onRate: (cur: string, rate: number, auto?: boolean) => void }) {
   const missing = missingRates(trip, data);
   const tried = useRef(new Set<string>());
   const [msg, setMsg] = useState("");
@@ -458,12 +480,8 @@ export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; on
     for (const c of missing) {
       if (tried.current.has(c)) continue;
       tried.current.add(c);
-      fetch("https://api.frankfurter.dev/v1/latest?base=" + encodeURIComponent(c) + "&symbols=HKD", { signal: AbortSignal.timeout(12000) })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((x: { rates?: { HKD?: number } }) => {
-          const n = x.rates?.HKD;
-          if (n && Number.isFinite(n) && n > 0) onRate(c, Math.round(n * 1e6) / 1e6);
-        })
+      referenceRate(c)
+        .then((x) => onRate(c, x.rate, true))
         .catch(() => setMsg("未能自動取得匯率，請手動填寫。"));
     }
   }, [missing.join(",")]);

@@ -75,3 +75,91 @@ body .app .money-first input[name=amount]{font-size:20px;font-weight:700}
 }
 body .app .field>span{color:#3a4434;font-size:13px}
 body.game .app .field>span{color:#2f3450}
+
+/* Messages: a toast on the page, or a note above the buttons while a form covers the page. */
+body .app .modal-actions{flex-wrap:wrap}
+body .app .form-note{margin:0 0 12px;padding:10px 12px;border:1.5px solid #c9853a;border-radius:10px;background:#fff4dc;color:#4a3210;font-size:14px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+body .app .modal-actions>.form-note{flex:1 0 100%;margin:0}
+body .app .toast .toast-close{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;min-height:0;margin:-8px -10px -8px 0;border:0;background:none;color:inherit}
+
+/* Warnings that sit between form fields, in a colour that is easy to read. */
+body .app p.preview-warning,body .app .preview-warning p{color:#4a3210}
+body .app .form-grid>.field-note{grid-column:1/-1;margin:0}
+body .app .tickets-view .preview-warning{margin-bottom:12px}
+
+/* 文字行程: lines that will not be added */
+body .app .import-line{margin:0 0 8px;color:inherit;font-size:14px;overflow-wrap:anywhere}
+body .app .paste-skipped{margin:14px 0;padding:12px 14px;border:1.5px dashed #c9853a;border-radius:10px;background:#fff4dc;color:#4a3210}
+body .app .paste-skipped p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin:8px 0;font-size:14px;color:inherit;overflow-wrap:anywhere}
+body .app .paste-skipped small{color:#6b4a17}
+
+/* The arrows that swap two stops are a full finger wide. */
+@media(max-width:760px),(pointer:coarse){
+ body .app .timeline-tools .move-btn{display:inline-grid;place-items:center;min-width:44px;min-height:40px}
+ body .app .timeline-tools .move-btn svg{width:18px;height:18px}
+}
+@media(max-width:760px){
+ /* Stay clear of the floating ＋ 記一筆 button. */
+ body .app:has(.quick-expense) .toast{bottom:calc(78px + env(safe-area-inset-bottom))}
+}
+
+/* Pasted links and long names break onto the next line, they never push a page wider than the screen. */
+body .app :is(.timeline-card,.inline-detail,.selected-card,.compact-stop,.cancelled-stop,.today-next,.journal,.check-row,.board-stop,.hero-copy,.settings,.calendar-detail,.alert-panel,.ticket-card,.dup-bar,.repay-list,.search-group,.stats) :is(h1,h2,h3,p,b,strong,small,span,a,td){overflow-wrap:anywhere}
+body .app .trip-toolbar span,body .app .ledger td{overflow-wrap:anywhere}
+body .app :is(.two-col,.map-layout,.stats)>*,body .app .compact-stop>span,body .app .check-row>span{min-width:0}
+body .app .settle-row>*{min-width:0;overflow-wrap:anywhere}
+body .app .calendar-detail .secondary{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+
+/* A search result stops below the fixed top bar. */
+body .app :is([id^="stop-"],[id^="item-"]){scroll-margin-top:84px}
+
+/* Week calendar: the time keeps to one line, the name goes under it. */
+body .app .planner-stop time{white-space:nowrap}
+body .app .planner-week .planner-stop button:first-child{display:block}
+body .app .planner-week .planner-stop time{display:block;margin-bottom:2px}
+
+/* 旅費明細 on a phone: one card per record instead of a table that has to be dragged sideways. */
+@media(max-width:760px){
+ body .app .ledger{overflow:visible}
+ body .app .ledger table,body .app .ledger tbody{display:block;width:100%;min-width:0}
+ body .app .ledger thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body .app .ledger tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:14px;border-top:1px solid var(--border)}
+ body .app .ledger tbody tr:first-child{border-top:0}
+ body .app .ledger td{display:block;min-width:0;padding:0;border:0;background:none;white-space:normal}
+ body .app .ledger td:nth-child(n+3):nth-child(-n+4){grid-column:2;text-align:right}
+ body .app .ledger td:nth-child(-n+2){grid-column:1}
+ body .app .ledger td:nth-child(1),body .app .ledger td:nth-child(3){grid-row:1}
+ body .app .ledger td:nth-child(2),body .app .ledger td:nth-child(4){grid-row:2}
+ body .app .ledger td:nth-child(3){font-weight:700}
+ body .app .ledger td:nth-child(4)::before{content:'HKD '}
+ body .app .ledger td:nth-child(5)::before{content:'付款人 '}
+ body .app .ledger td:nth-child(5) small{display:inline}
+ body .app .ledger td:nth-child(5) small::before{content:' · 分攤 '}
+ body .app .ledger td:nth-child(n+5){grid-column:1/-1}
+ body .app .ledger td:nth-child(6){display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+ body .app .ledger td:nth-child(6) .text-btn{margin:0}
+ body .app .ledger td:nth-child(6) .auto-from{flex:1 0 100%}
+ body .app .ledger tr.dup-row{background:#fff8e6}
+ /* Paid in HKD: the same amount twice says nothing new. */
+ body .app .ledger tr.in-hkd td:nth-child(4){display:none}
+}
+
+@media(max-width:760px){
+ /* Shot list inside a stop: the kind on its own line, so the box to type in is not squeezed to a few letters. */
+ body .app .shot-form:not(.shot-add){flex-wrap:wrap}
+ body .app .shot-form:not(.shot-add) select{flex:1 1 100%}
+}
+
+/* Small print on dark surfaces: the general grey for small text is too dark there. */
+body .app .ticket-strip small{color:#eef2df}
+body .app .bag-jump .primary small{color:inherit;opacity:1}
+/* 評分圖鑑 in blue: the lines above the ratings and the notes inside them. */
+body .app main.quest-active:has(.quest.q-navy)>:is(.trip-toolbar,.pwa-strip){border-color:#3a4a80}
+body .app main.quest-active:has(.quest.q-navy)>.trip-toolbar>span{color:#c3cdf0}
+body .app main.quest-active:has(.quest.q-navy)>.trip-toolbar select{color:#f3d58a}
+body .app main.quest-active:has(.quest.q-navy)>.trip-toolbar select option{color:#1d2342;background:#fff}
+body .app main.quest-active:has(.quest.q-navy)>.trip-toolbar .undo-btn,body .app main.quest-active:has(.quest.q-navy)>.pwa-strip .more-btn,body .app main.quest-active:has(.quest.q-navy)>.pwa-strip .status-line{color:#c3cdf0}
+body .app main.quest-active:has(.quest.q-navy)>.pwa-strip .status-line.needs-action{color:#ffb98a}
+body .app .quest.q-navy small{color:#b4bfe6}
+body .app .quest.q-navy .q-budget-line.on small{color:#8fe39c}
+body .app .quest .q-badge small{color:inherit}

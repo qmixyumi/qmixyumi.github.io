@@ -1,7 +1,13 @@
 import type {Trip,Stop} from './model';
+import {arrivesTooEarly} from './zone-time';
 export type TripWarning={day:number;ids:string[];text:string};
 const mins=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
 const name=(s:Stop)=>`「${s.title.slice(0,30)}」`;
+/** Said when a ticket leaves outside the trip's dates, usually a wrong month or year. Empty when it fits. */
+export function ticketOutside(trip:Pick<Trip,'start'|'end'>,departure:string){
+ const date=departure.slice(0,10);
+ return date&&(date<trip.start||date>trip.end)?`出發日期 ${date} 唔喺旅程日期（${trip.start} → ${trip.end}）入面`:'';
+}
 const days=(t:Trip)=>Math.round((Date.parse(t.end)-Date.parse(t.start))/86400000)+1;
 /** Time clashes, not enough travel time and doubtful overnight dates, so they show before the trip, not on the day. */
 export function tripWarnings(trip:Trip):TripWarning[]{
@@ -24,8 +30,8 @@ export function tripWarnings(trip:Trip):TripWarning[]{
   const linked=t.stopId&&live.find(s=>s.id===t.stopId);
   if(linked&&(linked.day!==day||linked.time!==t.departure.slice(11,16)))
    out.push({day:linked.day,ids:[t.id,linked.id],text:label+' 同行程出發時間唔一致，請去「交通票券」核對。'});
-  if(dep<trip.start||dep>trip.end)out.push({day:0,ids:[t.id],text:`${label} 出發日期 ${dep} 唔喺旅程日期（${trip.start} → ${trip.end}）入面`});
-  if(t.arrival&&t.arrival<t.departure&&(!t.departureZone||t.departureZone===t.arrivalZone))out.push({day,ids:[t.id],text:`${label} 抵達 ${t.arrival.replace('T',' ')} 早過出發，日期可能填錯`});
+  const outside=ticketOutside(trip,t.departure);if(outside)out.push({day:0,ids:[t.id],text:`${label} ${outside}`});
+  if(arrivesTooEarly(t))out.push({day,ids:[t.id],text:`${label} 抵達 ${t.arrival.replace('T',' ')} 早過出發，日期、時間或時區可能填錯`});
   else if(arr&&arr>dep)out.push({day,ids:[t.id],text:`${label} 跨午夜抵達（${arr} ${t.arrival.slice(11,16)}）：請確認當晚住宿同下一日行程日期`});
  }
  return out;

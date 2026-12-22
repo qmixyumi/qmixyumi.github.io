@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const load=async(path,prefix='')=>{let code=ts.transpileModule(await readFile(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;code=prefix+code.replace(/^import .*$/gm,'').replace(/^export \{[^}]*\} from .*$/gm,'');return import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))};
 const {demo,validData,stopTime}=await load('app/model.ts');
-const {tripWarnings}=await load('app/trip-check.ts');
+const zoneTime=ts.transpileModule(await readFile('app/zone-time.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/^export /gm,'');
+const {tripWarnings}=await load('app/trip-check.ts',zoneTime);
 const {planOf,shareLink,readShared}=await load('app/share.tsx',stopTime.toString());
 const {PACK_TEMPLATES}=await load('app/packing.tsx');
 // Full sample trip: valid, several days, spending, tickets, a diary page, coordinates and a time zone, and no false alarms.
@@ -12,6 +13,17 @@ assert.ok(validData(d));assert.equal(t.timezone,'Asia/Tokyo');
 assert.ok(new Set(t.stops.map(s=>s.day)).size>=3);assert.ok(t.expenses.length>=3);assert.ok(t.tickets.length>=1);assert.ok(t.notes.length>=1);
 assert.ok(t.stops.every(s=>typeof s.lat==='number'&&typeof s.lng==='number'));
 assert.equal(tripWarnings(t).length,0);
+// It is loaded with a start date of its own: every day has something planned and every date moves along.
+{
+ const x=demo('2027-02-26').trips[0];
+ assert.ok(validData(demo('2027-02-26')));assert.equal(x.start,'2027-02-26');assert.equal(x.end,'2027-03-02');
+ for(let day=1;day<=5;day++)assert.ok(x.stops.filter(s=>s.day===day).length>=2,'sample trip has plans on day '+day);
+ assert.equal(tripWarnings(x).length,0,'no false alarms on other dates');
+ assert.deepEqual(x.tickets.map(k=>k.departure.slice(0,10)),['2027-02-26','2027-03-02']);
+ assert.ok(!JSON.stringify(x).includes('2026-'),'no fixed date is left');
+ assert.ok(x.stops.every(s=>s.status!=='已到訪'),'nothing is visited before the trip starts');
+ assert.ok(x.expenses.every(e=>(e.date<x.start)===(e.status==='已付')),'only bookings are paid before the trip starts');
+}
 // Diary pages may hold several photos.
 const g=demo();g.photos=[{id:'photo:'+'a'.repeat(64),name:'a.jpg',type:'image/jpeg',size:3}];g.trips[0].notes[0].gallery=[{photo:'data:image/jpeg;base64,aGk='},{photo:'photo:'+'a'.repeat(64)}];assert.ok(validData(g));
 g.trips[0].notes[0].gallery=[{photo:'https://example.com/x.jpg'}];assert.equal(validData(g),false);
@@ -20,12 +32,15 @@ g.trips[0].notes[0].gallery=Array.from({length:9},()=>({photo:'photo:'+'b'.repea
 const plan=planOf(t);
 assert.equal(plan.stops.length,t.stops.length);
 const text=JSON.stringify(plan);
-for(const secret of ['KY2031','4471-2290','23A','88000','第一日落雨'])assert.ok(!text.includes(secret),'share must not include '+secret);
+for(const secret of ['KY2031','4471-2290','23A','88000','抹茶甜品一定要試'])assert.ok(!text.includes(secret),'share must not include '+secret);
 const link=await shareLink(t,'https://example.test');
 assert.ok(link.startsWith('https://example.test/#share='));assert.ok(link.length<6000,'link stays short: '+link.length);
 const back=await readShared(link.slice(link.indexOf('#')));
 assert.deepEqual(back,plan);
 await assert.rejects(readShared('#share=broken'));
+// A link cut short says so in Chinese, and a full stop or bracket a chat app stuck to the end does no harm.
+await assert.rejects(readShared(link.slice(link.indexOf('#'),-40)),/唔完整/);
+for(const tail of ['。',')','%E3%80%82'])assert.deepEqual(await readShared(link.slice(link.indexOf('#'))+tail),plan,'link followed by '+tail);
 // Stop notes and rain plans stay out unless asked for.
 {const n=structuredClone(t);n.stops[0].note='門鎖密碼 5566';n.stops[0].planB='改去商場';
  const off=JSON.stringify(planOf(n));assert.ok(!off.includes('5566')&&!off.includes('改去商場'),'notes off by default');

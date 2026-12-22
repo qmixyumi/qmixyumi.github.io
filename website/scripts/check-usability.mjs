@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64');
 const load=async path=>import(moduleURL(await readFile(path,'utf8')));
-const {demo,validData}=await load('app/model.ts');const {alive,tripsOnDate,visibleTrip,markDeleted,trashRows,localDate,todayDay}=await load('app/travel-tools.ts');const {mergeData}=await load('app/sync-merge.ts');
+const {demo,validData}=await load('app/model.ts');const questURL=moduleURL(await readFile('app/quest-model.ts','utf8'));const quest=await import(questURL);const {alive,tripsOnDate,visibleTrip,markDeleted,trashRows,localDate,todayDay}=await import(moduleURL((await readFile('app/travel-tools.ts','utf8')).replaceAll('./quest-model',questURL)));const {mergeData}=await load('app/sync-merge.ts');
 const d=demo(),id=d.trips[0].id;d.trips[0].expenses=[{id:'e',title:'Lunch',amount:200,currency:'HKD',rate:1,payer:'QMI',people:['QMI'],status:'已付',category:'美食',date:'2026-11-20'}];d.trips[0].notes=[{id:'n',date:'2026-11-20',text:'Memory'}];d.trips[0].tickets=[{id:'t',type:'train',from:'A',to:'B',departure:'2026-11-20T10:00',arrival:'',departureZone:'',arrivalZone:'',number:'1',boarding:'',seat:'',cabin:'',currency:'HKD',fare:null,note:''}];
 for(const kind of ['stops','expenses','notes','tickets','checks']){const x=d.trips[0][kind][0],count=d.trips[0][kind].length;markDeleted(d,kind,id,x.id,true);assert.equal(visibleTrip(d.trips[0])[kind].length,count-1);assert.ok(trashRows(d).some(r=>r.id===x.id));assert.ok(validData(d));markDeleted(d,kind,id,x.id,false);assert.equal(visibleTrip(d.trips[0])[kind].length,count)}
 const base=structuredClone(d),removed=structuredClone(d),edited=structuredClone(d);markDeleted(removed,'stops',id,removed.trips[0].stops[0].id,true);edited.trips[0].stops[0].title='Other edit';assert.equal(mergeData(base,removed,edited).conflicts.length,1,'delete versus edit needs a choice');assert.equal(visibleTrip(mergeData(base,removed,base).data.trips[0]).stops.length,base.trips[0].stops.length-1);
@@ -40,3 +40,21 @@ assert.ok(names('2026-11-20').includes(kyoto.name),'restored trip returns to cal
 assert.equal(names('2026-11-21').length,2,'overlapping active trips remain visible');
 assert.deepEqual(tripsOnDate([], '2026-11-21'),[]);
 console.log('PASS: calendar hides recycled trips, keeps active overlaps and restores trips without data loss.');
+
+// A deleted rating waits in the recycle bin like everything else, and comes back with its scores.
+{
+ const d=demo(),q=d.quest=quest.emptyQuest();q.folders.push({id:'f',name:'京都',kind:'hotel'});
+ const hotel={...quest.newQuestEntry('hotel','f'),id:'h1',name:'町家',scores:{location:9}},other={...quest.newQuestEntry('food'),id:'f1',name:'拉麵'};q.entries.push(hotel,other);
+ assert.ok(validData(d));const before=structuredClone(d);
+ markDeleted(d,'quest','quest','h1',true);
+ assert.deepEqual(q.entries.map(e=>e.id),['f1'],'gone from the ratings');assert.ok(validData(d));
+ const row=trashRows(d).find(r=>r.id==='h1');assert.equal(row.kind,'quest');assert.equal(row.title,'町家');assert.ok(row.at);
+ // Deleted here while the partner edits another rating there: both changes survive, nothing to choose.
+ const partner=structuredClone(before);partner.quest.entries[1].name='豚骨拉麵';
+ const merged=mergeData(before,d,partner);assert.equal(merged.conflicts.length,0);assert.deepEqual(merged.data.quest.entries.map(e=>e.name),['豚骨拉麵']);assert.equal(trashRows(merged.data).filter(r=>r.kind==='quest').length,1);
+ q.folders=[];markDeleted(d,'quest','quest','h1',false);
+ const back=q.entries.find(e=>e.id==='h1');assert.equal(back.scores.location,9);assert.equal(back.folder,'','its folder is gone, so it is 未分類');assert.ok(!('deletedAt' in back));
+ assert.equal(trashRows(d).filter(r=>r.kind==='quest').length,0);assert.ok(validData(d));
+ q.trash=[{...other,scores:{taste:99},deletedAt:'2026-12-22T00:00:00.000Z'}];assert.equal(validData(d),false,'a damaged bin is refused like other damaged data');
+ console.log('PASS: deleted ratings go to the recycle bin, sync and come back.');
+}

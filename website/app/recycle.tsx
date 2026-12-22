@@ -4,11 +4,13 @@ import type {Data} from './model';
 import {dateAt,amount,kinds} from './model';
 import {splitText} from './split';
 import {trashRows,type BinKind,type BinRow} from './travel-tools';
-const kindName:Record<BinKind,string>={trips:'旅程',stops:'行程',expenses:'旅費',tickets:'票券',notes:'日記',checks:'準備事項',settlements:'還款'};
+import {questTitles} from './quest-model';
+const kindName:Record<BinKind,string>={trips:'旅程',stops:'行程',expenses:'旅費',tickets:'票券',notes:'日記',checks:'準備事項',settlements:'還款',quest:'評分'};
 type Row=BinRow&{trip:string;when:string;lines:string[]};
 /** Adds the trip name, the item's own date and a preview so same-named items from different trips can be told apart. */
 export function describeTrash(data:Data):Row[]{
- return trashRows(data).map(r=>{const t=data.trips.find(x=>x.id===r.tripId)!;let when='',lines:string[]=[];
+ return trashRows(data).map(r=>{if(r.kind==='quest'){const e=data.quest!.trash!.find(x=>x.id===r.id)!;return {...r,trip:'評分圖鑑',when:'',lines:[[questTitles[e.kind],e.region,e.room||(e.kind==='food'?e.category:'')].filter(Boolean).join(' · '),(e.price||e.ticket)&&'價錢：'+(e.price||e.ticket),e.review||e.notes].filter(Boolean)}}
+  const t=data.trips.find(x=>x.id===r.tripId)!;let when='',lines:string[]=[];
   if(r.kind==='trips'){when=`${t.start} → ${t.end}`;lines=[`目的地：${t.destination||'未填'}`,`${t.stops.filter(s=>!s.deletedAt).length} 個行程 · ${t.expenses.filter(e=>!e.deletedAt).length} 筆旅費 · ${(t.tickets||[]).filter(x=>!x.deletedAt).length} 張票券 · ${t.notes.filter(n=>!n.deletedAt).length} 篇日記`]}
   else if(r.kind==='stops'){const s=t.stops.find(x=>x.id===r.id)!;when=`DAY ${s.day} · ${dateAt(t,s.day)} ${s.time}${s.end?'–'+s.end:''}`;lines=[`${kinds[s.kind]||''} ${s.kind} · ${s.status}`,s.place&&'地點：'+s.place,s.booking&&'預約：'+s.booking,s.note&&'備註：'+s.note].filter(Boolean) as string[]}
   else if(r.kind==='expenses'){const e=t.expenses.find(x=>x.id===r.id)!;when=e.date;lines=[`${e.currency} ${amount(e.amount)} ≈ HKD ${amount(e.amount*e.rate)}`,`${e.payer} 付 · 分攤：${splitText(e)} · ${e.status}`,`分類：${e.category}`]}

@@ -1,4 +1,5 @@
 import type {Trip,Stop} from './model';
+import {arrivesTooEarly} from './zone-time';
 export type TripWarning={day:number;ids:string[];text:string};
 const mins=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
 const name=(s:Stop)=>`「${s.title.slice(0,30)}」`;
@@ -30,7 +31,7 @@ export function tripWarnings(trip:Trip):TripWarning[]{
   if(linked&&(linked.day!==day||linked.time!==t.departure.slice(11,16)))
    out.push({day:linked.day,ids:[t.id,linked.id],text:label+' 同行程出發時間唔一致，請去「交通票券」核對。'});
   const outside=ticketOutside(trip,t.departure);if(outside)out.push({day:0,ids:[t.id],text:`${label} ${outside}`});
-  if(t.arrival&&t.arrival<t.departure&&(!t.departureZone||t.departureZone===t.arrivalZone))out.push({day,ids:[t.id],text:`${label} 抵達 ${t.arrival.replace('T',' ')} 早過出發，日期可能填錯`});
+  if(arrivesTooEarly(t))out.push({day,ids:[t.id],text:`${label} 抵達 ${t.arrival.replace('T',' ')} 早過出發，日期、時間或時區可能填錯`});
   else if(arr&&arr>dep)out.push({day,ids:[t.id],text:`${label} 跨午夜抵達（${arr} ${t.arrival.slice(11,16)}）：請確認當晚住宿同下一日行程日期`});
  }
  return out;

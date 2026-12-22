@@ -7,7 +7,7 @@ const model=await load('app/model.ts');
 const {demo,validData,tripPeople}=model;
 const amountFn='const amount=v=>new Intl.NumberFormat("en-HK",{maximumFractionDigits:2}).format(v);';
 const {balances,perPerson,transfers}=await load('app/split.ts',amountFn);
-const helpers=amountFn+'const kinds='+JSON.stringify(model.kinds)+';const dateAt=(t,d)=>new Date(Date.parse(t.start)+(d-1)*86400000).toISOString().slice(0,10);const tripPeople=t=>t.people&&t.people.length?t.people:["QMI","YUMI"];const currencies=["HKD","CNY"];const colorOf=()=>"#000";const travelIcon=()=>"";const _jsx=()=>null,_jsxs=()=>null,_Fragment=null;const useState=v=>[v,()=>{}],useEffect=()=>{},useRef=v=>({current:v});';
+const helpers=amountFn+'const kinds='+JSON.stringify(model.kinds)+';const dateAt=(t,d)=>new Date(Date.parse(t.start)+(d-1)*86400000).toISOString().slice(0,10);const tripPeople=t=>t.people&&t.people.length?t.people:["QMI","YUMI"];const currencies='+/export const currencies=(\[[^\]]*\])/.exec(await readFile('app/extras.tsx','utf8'))[1]+';const colorOf=()=>"#000";const travelIcon=()=>"";const _jsx=()=>null,_jsxs=()=>null,_Fragment=null;const useState=v=>[v,()=>{}],useEffect=()=>{},useRef=v=>({current:v});';
 const {retainStopExpenses,syncAuto,syncAll,missingRates,autoSources,tripCurrency,zoneCurrency,usualCurrency,parsePrice,priceUnit,questCurrency,questLink,questCharges,likelyDuplicates,placeCurrency,expenseTitle}=await load('app/budget.tsx',helpers);
 
 const d=demo(),t=d.trips[0];
@@ -67,6 +67,9 @@ assert.deepEqual(parsePrice('¥68','HKD'),{amount:68,currency:'CNY'});
 assert.deepEqual(parsePrice('80元','CNY'),{amount:80,currency:'CNY'});assert.deepEqual(parsePrice('80元','JPY'),{amount:80,currency:'CNY'});
 assert.deepEqual(parsePrice('CNY 45','HKD'),{amount:45,currency:'CNY'});
 assert.equal(parsePrice('免費','HKD'),undefined);
+// 越南盾、澳門幣、迪拜幣: written with their code, sign or name, and picked by the trip's time zone.
+for(const [text,amount,currency] of [['350,000₫',350000,'VND'],['VND 90000',90000,'VND'],['50000越南盾',50000,'VND'],['MOP$128',128,'MOP'],['MOP 60',60,'MOP'],['88澳門幣',88,'MOP'],['120 葡幣',120,'MOP'],['AED 45',45,'AED'],['200迪拉姆',200,'AED'],['30澳幣',30,'AUD']])assert.deepEqual(parsePrice(text,'HKD'),{amount,currency},text);
+assert.deepEqual(['Asia/Ho_Chi_Minh','Asia/Macau','Asia/Dubai'].map(zoneCurrency),['VND','MOP','AED']);
 // Per-night / per-person words people type next to a price are read, not rejected.
 for(const input of ['HKD 22,000／晚','HKD 22,000/晚','HKD22000 每晚','每晚 HK$22,000','HK$22,000 一晚','HKD 22000 per night','HKD 22,000 / night','22000港元／夜'])
  assert.deepEqual(parsePrice(input,'CNY'),{amount:22000,currency:'HKD'},'per night: '+input);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { kinds, dateAt, amount, tripPeople, type Data, type Trip, type Stop, type Expense, type Money } from "./model";
 import { currencies } from "./extras";
+import { referenceRate } from "./rates";
 import { colorOf, travelIcon } from "./plan-visual";
 import type { QuestData, QuestEntry } from "./quest-model";
 import "./budget.css";
@@ -8,8 +9,6 @@ import "./budget.css";
 // expenses in 旅費帳簿 by themselves (one per source, id "auto-…", field `source`), so nobody adds them up by hand.
 
 export const LEG_MODES = ["步行", "地鐵", "巴士", "的士", "網約車", "高鐵", "火車", "電車", "自駕", "單車", "船", "飛機"];
-export const CATEGORY_LABEL: Record<string, string> = { 美食: "餐飲", 酒店: "住宿", 購物: "購物" };
-const label = (k: string) => CATEGORY_LABEL[k] || k;
 const iso = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const liveStops = (t: Trip) => t.stops.filter((s) => !s.deletedAt && s.status !== "取消");
 
@@ -113,7 +112,7 @@ export function parsePrice(text: string, fallback: string): Money | undefined {
   text = priceUnit(text).text;
   const raw = (text || "").replace(/,/g, "").trim();
   // Accept one amount with a supported currency marker, never extract a digit from prose.
-  const marker = "(?:" + currencies.join("|") + "|HK\\$|NT\\$|US\\$|S\\$|A\\$|RMB|港幣|港元|港紙|新台幣|台幣|美元|美金|新加坡|澳元|澳幣|日圓|日元|円|韓圜|韓元|泰銖|歐元|英鎊|人民幣|元|蚊|[¥￥₩฿€£$])";
+  const marker = "(?:MOP\\$|" + currencies.join("|") + "|HK\\$|NT\\$|US\\$|S\\$|A\\$|RMB|越南盾|澳門幣|澳門元|葡幣|迪拉姆|迪拜幣|杜拜幣|港幣|港元|港紙|新台幣|台幣|美元|美金|新加坡|澳元|澳幣|日圓|日元|円|韓圜|韓元|泰銖|歐元|英鎊|人民幣|元|蚊|[¥￥₩฿€£₫$])";
   const original = (text || "").trim();
   const markers = original.match(new RegExp(marker, "gi")) || [];
   if (markers.length > 1) return undefined;
@@ -129,6 +128,9 @@ export function parsePrice(text: string, fallback: string): Money | undefined {
     else if (/NT\$|台幣|新台幣/.test(up)) currency = "TWD";
     else if (/US\$|美元|美金/.test(up)) currency = "USD";
     else if (/S\$|新加坡/.test(up)) currency = "SGD";
+    else if (/澳門幣|澳門元|葡幣/.test(up)) currency = "MOP";
+    else if (/₫|越南盾/.test(up)) currency = "VND";
+    else if (/迪拉姆|迪拜幣|杜拜幣/.test(up)) currency = "AED";
     else if (/A\$|澳元|澳幣/.test(up)) currency = "AUD";
     else if (/円|日圓|日元/.test(up)) currency = "JPY";
     else if (/₩|韓圜|韓元/.test(up)) currency = "KRW";
@@ -307,7 +309,7 @@ export function tripCurrency(t: Trip) {
 }
 
 /** Currency a new expense starts in: the one last used on this trip, else the one its prices use, else a guess from the time zone. */
-const ZONE_CURRENCY: Record<string, string> = { "Asia/Tokyo": "JPY", "Asia/Taipei": "TWD", "Asia/Shanghai": "CNY", "Asia/Urumqi": "CNY", "Asia/Chongqing": "CNY", "Asia/Seoul": "KRW", "Asia/Bangkok": "THB", "Asia/Singapore": "SGD", "Asia/Kuala_Lumpur": "MYR", "Asia/Manila": "PHP", "Asia/Jakarta": "IDR", "Asia/Bali": "IDR", "Asia/Makassar": "IDR", "Asia/Kolkata": "INR", "Europe/London": "GBP", "Europe/Zurich": "CHF", "Europe/Stockholm": "SEK", "Europe/Oslo": "NOK", "Europe/Copenhagen": "DKK", "Europe/Prague": "CZK", "Europe/Budapest": "HUF", "Europe/Warsaw": "PLN", "Europe/Istanbul": "TRY", "Atlantic/Reykjavik": "ISK", "America/Mexico_City": "MXN", "America/Sao_Paulo": "BRL", "Africa/Johannesburg": "ZAR", "Pacific/Auckland": "NZD", "America/Toronto": "CAD", "America/Vancouver": "CAD" };
+const ZONE_CURRENCY: Record<string, string> = { "Asia/Tokyo": "JPY", "Asia/Taipei": "TWD", "Asia/Shanghai": "CNY", "Asia/Urumqi": "CNY", "Asia/Chongqing": "CNY", "Asia/Seoul": "KRW", "Asia/Bangkok": "THB", "Asia/Singapore": "SGD", "Asia/Kuala_Lumpur": "MYR", "Asia/Manila": "PHP", "Asia/Jakarta": "IDR", "Asia/Bali": "IDR", "Asia/Makassar": "IDR", "Asia/Kolkata": "INR", "Asia/Calcutta": "INR", "Asia/Ho_Chi_Minh": "VND", "Asia/Saigon": "VND", "Asia/Macau": "MOP", "Asia/Dubai": "AED", "Europe/London": "GBP", "Europe/Zurich": "CHF", "Europe/Stockholm": "SEK", "Europe/Oslo": "NOK", "Europe/Copenhagen": "DKK", "Europe/Prague": "CZK", "Europe/Budapest": "HUF", "Europe/Warsaw": "PLN", "Europe/Istanbul": "TRY", "Atlantic/Reykjavik": "ISK", "America/Mexico_City": "MXN", "America/Sao_Paulo": "BRL", "Africa/Johannesburg": "ZAR", "Pacific/Auckland": "NZD", "America/Toronto": "CAD", "America/Vancouver": "CAD" };
 export function zoneCurrency(zone?: string) {
   if (!zone) return "";
   if (ZONE_CURRENCY[zone]) return ZONE_CURRENCY[zone];
@@ -440,7 +442,7 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
               <div key={k} className={"cat-budget-row " + (over ? "over" : "")} style={{ "--kc": colorOf(k) } as React.CSSProperties}>
                 <div className="cat-budget-name">
                   <span aria-hidden="true">{kinds[k] || "💰"}</span>
-                  <b>{label(k)}</b>
+                  <b>{k}</b>
                 </div>
                 <div className={"cat-budget-bar" + (cap > 0 ? "" : " no-cap")} aria-hidden="true">
                   {cap > 0 && <i style={{ width: pct + "%" }} />}
@@ -458,7 +460,7 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
           })}
         </div>
       ) : (
-        <p className="muted">未有支出。可以先幫餐飲、住宿、交通等各自設定預算。</p>
+        <p className="muted">未有支出。可以先幫美食、酒店、交通等各自設定預算。</p>
       )}
       {planned > 0 && Math.abs(planned - trip.budget) > 0.5 && (
         <small className="muted">
@@ -469,8 +471,8 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
   );
 }
 
-/** Asks for (and tries to fetch) exchange rates for automatic prices in a foreign currency. */
-export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; onRate: (cur: string, rate: number) => void }) {
+/** Asks for (and tries to fetch) exchange rates for automatic prices in a foreign currency. `auto` marks a rate nobody typed. */
+export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; onRate: (cur: string, rate: number, auto?: boolean) => void }) {
   const missing = missingRates(trip, data);
   const tried = useRef(new Set<string>());
   const [msg, setMsg] = useState("");
@@ -478,12 +480,8 @@ export function RateNotice({ trip, data, onRate }: { trip: Trip; data?: Data; on
     for (const c of missing) {
       if (tried.current.has(c)) continue;
       tried.current.add(c);
-      fetch("https://api.frankfurter.dev/v1/latest?base=" + encodeURIComponent(c) + "&symbols=HKD", { signal: AbortSignal.timeout(12000) })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((x: { rates?: { HKD?: number } }) => {
-          const n = x.rates?.HKD;
-          if (n && Number.isFinite(n) && n > 0) onRate(c, Math.round(n * 1e6) / 1e6);
-        })
+      referenceRate(c)
+        .then((x) => onRate(c, x.rate, true))
         .catch(() => setMsg("未能自動取得匯率，請手動填寫。"));
     }
   }, [missing.join(",")]);

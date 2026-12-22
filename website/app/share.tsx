@@ -26,8 +26,11 @@ export async function shareLink(trip:Trip,origin=location.origin,opt:ShareOption
  return origin+'/#share='+b64url(await pipe(json,new CompressionStream('deflate-raw')));
 }
 export async function readShared(hash:string):Promise<SharedPlan>{
- const raw=hash.replace(/^#share=/,'');if(!raw||raw.length>200000)throw Error('分享連結唔完整');
- const p=JSON.parse(new TextDecoder().decode(await pipe(fromB64url(raw),new DecompressionStream('deflate-raw')))) as SharedPlan;
+ // Chat apps may stick a full stop or a bracket to the end of a link; those are never part of it.
+ const raw=/^#share=([\w-]*)/.exec(hash)?.[1]||'';if(!raw||raw.length>200000)throw Error('分享連結唔完整');
+ if(typeof DecompressionStream==='undefined')throw Error('呢個瀏覽器版本太舊，開唔到分享連結，請更新瀏覽器再試');
+ let p:SharedPlan;
+ try{p=JSON.parse(new TextDecoder().decode(await pipe(fromB64url(raw),new DecompressionStream('deflate-raw'))))}catch{throw Error('分享連結唔完整，可能傳送時被截短咗')}
  if(p?.v!==1||typeof p.name!=='string'||!Array.isArray(p.stops)||!/^\d{4}-\d{2}-\d{2}$/.test(p.start)||!/^\d{4}-\d{2}-\d{2}$/.test(p.end))throw Error('分享連結格式唔啱');
  return p;
 }
@@ -38,7 +41,7 @@ export function SharedView(){
  const [plan,setPlan]=useState<SharedPlan|null>(null),[error,setError]=useState('');
  useEffect(()=>{readShared(location.hash).then(setPlan).catch(e=>setError(e instanceof Error?e.message:'未能打開分享連結'))},[]);
  useEffect(()=>{if(plan)document.title=plan.name+' · 行程分享'},[plan]);
- if(error)return <main className="shared-page"><section className="shared-card"><h1>打唔開呢個分享連結</h1><p>{error}。請叫分享嘅人再傳一次完整連結。</p></section></main>;
+ if(error)return <main className="shared-page"><section className="shared-card"><h1>打唔開呢個分享連結</h1><p>{error}。{!/瀏覽器/.test(error)&&'請叫分享嘅人再傳一次完整連結。'}</p></section></main>;
  if(!plan)return <main className="shared-page"><p>載入緊行程…</p></main>;
  const n=days({start:plan.start,end:plan.end} as Trip);const trip={start:plan.start} as Trip;
  return <main className="shared-page">

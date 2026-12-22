@@ -3,7 +3,12 @@ export type QuestMetric={id:string;name:string;color:string;reverse:boolean};
 export type QuestFolder={id:string;name:string;kind:QuestKind};
 export type QuestEntry={id:string;kind:QuestKind;folder:string;name:string;region:string;category:string;room:string;price:string;ticket:string;ride:string;duration:string;seasons:string[];spice:string;review:string;notes:string;photo:string;breakfast:boolean;scores:Record<string,number|null>;created:number;people?:Record<string,Record<string,number|null>>;sweet?:string;level?:'spice'|'sweet';/** Trip whose budget this price goes into; 'none' keeps it out. */trip?:string;stop?:string;nights?:number;/** Currency picked next to the price; empty = guess from the text or the trip. */currency?:string;/** Spots only: a sight (景點) or a ride (機動遊戲); rides use RIDE_METRICS. */spotType?:SpotType};
 export type SpotType='spot'|'ride';
-export type QuestData={version:1;folders:QuestFolder[];entries:QuestEntry[];metrics:Record<QuestKind,QuestMetric[]>};
+export type QuestData={version:1;folders:QuestFolder[];entries:QuestEntry[];metrics:Record<QuestKind,QuestMetric[]>;/** Deleted ratings, for the 回收區. */trash?:BinnedEntry[]};
+export type BinnedEntry=QuestEntry&{deletedAt:string};
+/** Deleted ratings move to a list of their own instead of carrying a flag: a device on an older version of the site
+ * would keep showing (and charging) a flagged rating as if nothing happened. */
+export function binEntry(q:QuestData,id:string){const e=q.entries.find(x=>x.id===id);if(!e)return;q.entries=q.entries.filter(x=>x.id!==id);q.trash=[...(q.trash||[]).filter(x=>x.id!==id),{...e,deletedAt:new Date().toISOString()}]}
+export function unbinEntry(q:QuestData,id:string){const found=q.trash?.find(x=>x.id===id);if(!found)return;q.trash=q.trash!.filter(x=>x.id!==id);if(q.entries.some(x=>x.id===id))return;const e:QuestEntry&{deletedAt?:string}={...found};delete e.deletedAt;if(!q.folders.some(f=>f.id===e.folder&&f.kind===e.kind))e.folder='';q.entries.push(e)}
 const metric=(id:string,name:string,color:string,reverse=false):QuestMetric=>({id,name,color,reverse});
 export function emptyQuest():QuestData{return {version:1,folders:[],entries:[],metrics:{hotel:[metric('location','地理位置','#e0aa27'),metric('comfort','舒適度','#8b77d8'),metric('environment','環境','#45a3c9'),metric('quiet','靜音程度','#64b296'),metric('value','性價比','#dd9550'),metric('breakfast','早餐豐富程度','#e3c865')],spot:[metric('view','景觀震撼度','#d9473c'),metric('crowd','人潮程度','#3d6fc9',true),metric('photo','出片率','#4e9a52')],food:[metric('taste','味道','#da8400'),metric('appearance','外觀','#9364dd'),metric('value','性價比','#008ab5'),metric('portion','份量','#07956c')]}}}
 /** Rides (機動遊戲) have their own fixed metrics; ↓ ones count as "lower is better". */

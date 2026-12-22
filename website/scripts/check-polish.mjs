@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const load=async(path,prefix='')=>{let code=ts.transpileModule(await readFile(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;code=prefix+code.replace(/^import .*$/gm,'').replace(/^export \{[^}]*\} from .*$/gm,'');return import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))};
 const {demo,validData,stopTime}=await load('app/model.ts');
-const {tripWarnings}=await load('app/trip-check.ts');
+const zoneTime=ts.transpileModule(await readFile('app/zone-time.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/^export /gm,'');
+const {tripWarnings}=await load('app/trip-check.ts',zoneTime);
 const {planOf,shareLink,readShared}=await load('app/share.tsx',stopTime.toString());
 const {PACK_TEMPLATES}=await load('app/packing.tsx');
 // Full sample trip: valid, several days, spending, tickets, a diary page, coordinates and a time zone, and no false alarms.
@@ -37,6 +38,9 @@ assert.ok(link.startsWith('https://example.test/#share='));assert.ok(link.length
 const back=await readShared(link.slice(link.indexOf('#')));
 assert.deepEqual(back,plan);
 await assert.rejects(readShared('#share=broken'));
+// A link cut short says so in Chinese, and a full stop or bracket a chat app stuck to the end does no harm.
+await assert.rejects(readShared(link.slice(link.indexOf('#'),-40)),/唔完整/);
+for(const tail of ['。',')','%E3%80%82'])assert.deepEqual(await readShared(link.slice(link.indexOf('#'))+tail),plan,'link followed by '+tail);
 // Stop notes and rain plans stay out unless asked for.
 {const n=structuredClone(t);n.stops[0].note='門鎖密碼 5566';n.stops[0].planB='改去商場';
  const off=JSON.stringify(planOf(n));assert.ok(!off.includes('5566')&&!off.includes('改去商場'),'notes off by default');

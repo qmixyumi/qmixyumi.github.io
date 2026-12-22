@@ -6,14 +6,15 @@ const load=async(path,prefix='')=>{let code=ts.transpileModule(await readFile(pa
 const {demo,validData}=await load('app/model.ts');
 const amountFn='const amount=v=>new Intl.NumberFormat("en-HK",{maximumFractionDigits:2}).format(v);';
 const {shareOf,balances,readSplit}=await load('app/split.ts',amountFn);
-const {tripWarnings}=await load('app/trip-check.ts');
+const {tripWarnings,ticketOutside}=await load('app/trip-check.ts');
 const {makeZip,readZip,crc32}=await load('app/zip.ts');
-const {suggestZone,zoneLabel}=await load('app/zones.tsx','const _jsx=()=>null,_jsxs=()=>null;');
+const {suggestZone,zoneLabel,zoneShort}=await load('app/zones.tsx','const _jsx=()=>null,_jsxs=()=>null;');
 const quest=await load('app/quest-model.ts');
 
 // Time zones: friendly names and suggestions from the destination.
 assert.equal(suggestZone('京都，日本'),'Asia/Tokyo');assert.equal(suggestZone('長沙 3 日'),'Asia/Shanghai');assert.equal(suggestZone('首爾'),'Asia/Seoul');assert.equal(suggestZone('火星'),'');
 assert.match(zoneLabel('Asia/Tokyo'),/日本／東京 UTC\+9/);
+assert.match(zoneLabel('Asia/Shanghai'),/（.*長沙.*）/);assert.equal(zoneShort('Asia/Shanghai'),'中國內地 UTC+8');assert.equal(zoneShort('Asia/Tokyo'),'日本／東京 UTC+9');
 
 // Split bills: fixed amounts, percentages and repayments.
 const d=demo(),t=d.trips[0];
@@ -42,6 +43,7 @@ w.tickets=[{id:'tk',type:'flight',from:'HKG',to:'KIX',departure:'2026-12-01T10:0
 const warn=tripWarnings(w).map(x=>x.text).join('\n');
 assert.match(warn,/抵達京都站.*清水寺.*時間重疊/);assert.match(warn,/結束 01:00 早過開始 02:00/);assert.match(warn,/CX1.*唔喺旅程日期/);assert.match(warn,/CX2.*跨午夜抵達/);
 assert.equal(tripWarnings(demo().trips[0]).length,0,'demo trip has no false alarms');
+{const range={start:'2026-11-20',end:'2026-11-24'};assert.equal(ticketOutside(range,'2026-11-20T01:40'),'');assert.equal(ticketOutside(range,'2026-11-24T23:59'),'');assert.equal(ticketOutside(range,''),'');assert.match(ticketOutside(range,'2026-11-19T23:00'),/2026-11-19/);assert.match(ticketOutside(range,'2027-11-20T01:40'),/2027-11-20/);}
 
 // ZIP: round trip with Unicode names and binary data.
 const bytes=new Uint8Array([0,1,2,255,254]);const zip=makeZip([{name:'backup.json',data:new TextEncoder().encode('{"a":1}')},{name:'attachments/001-長沙行程.docx',data:bytes}]);

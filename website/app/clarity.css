@@ -75,3 +75,30 @@ body .app .money-first input[name=amount]{font-size:20px;font-weight:700}
 }
 body .app .field>span{color:#3a4434;font-size:13px}
 body.game .app .field>span{color:#2f3450}
+
+/* Messages: a toast on the page, or a note above the buttons while a form covers the page. */
+body .app .modal-actions{flex-wrap:wrap}
+body .app .form-note{margin:0 0 12px;padding:10px 12px;border:1.5px solid #c9853a;border-radius:10px;background:#fff4dc;color:#4a3210;font-size:14px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+body .app .modal-actions>.form-note{flex:1 0 100%;margin:0}
+body .app .toast .toast-close{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;min-height:0;margin:-8px -10px -8px 0;border:0;background:none;color:inherit}
+
+/* Warnings that sit between form fields, in a colour that is easy to read. */
+body .app p.preview-warning,body .app .preview-warning p{color:#4a3210}
+body .app .form-grid>.field-note{grid-column:1/-1;margin:0}
+body .app .tickets-view .preview-warning{margin-bottom:12px}
+
+/* 文字行程: lines that will not be added */
+body .app .import-line{margin:0 0 8px;color:inherit;font-size:14px;overflow-wrap:anywhere}
+body .app .paste-skipped{margin:14px 0;padding:12px 14px;border:1.5px dashed #c9853a;border-radius:10px;background:#fff4dc;color:#4a3210}
+body .app .paste-skipped p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin:8px 0;font-size:14px;color:inherit;overflow-wrap:anywhere}
+body .app .paste-skipped small{color:#6b4a17}
+
+/* The arrows that swap two stops are a full finger wide. */
+@media(max-width:760px),(pointer:coarse){
+ body .app .timeline-tools .move-btn{display:inline-grid;place-items:center;min-width:44px;min-height:40px}
+ body .app .timeline-tools .move-btn svg{width:18px;height:18px}
+}
+@media(max-width:760px){
+ /* Stay clear of the floating ＋ 記一筆 button. */
+ body .app:has(.quick-expense) .toast{bottom:calc(78px + env(safe-area-inset-bottom))}
+}

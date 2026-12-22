@@ -8,7 +8,7 @@ const {demo,validData,tripPeople}=model;
 const amountFn='const amount=v=>new Intl.NumberFormat("en-HK",{maximumFractionDigits:2}).format(v);';
 const {balances,perPerson,transfers}=await load('app/split.ts',amountFn);
 const helpers=amountFn+'const kinds='+JSON.stringify(model.kinds)+';const dateAt=(t,d)=>new Date(Date.parse(t.start)+(d-1)*86400000).toISOString().slice(0,10);const tripPeople=t=>t.people&&t.people.length?t.people:["QMI","YUMI"];const currencies=["HKD","CNY"];const colorOf=()=>"#000";const travelIcon=()=>"";const _jsx=()=>null,_jsxs=()=>null,_Fragment=null;const useState=v=>[v,()=>{}],useEffect=()=>{},useRef=v=>({current:v});';
-const {retainStopExpenses,syncAuto,syncAll,missingRates,autoSources,tripCurrency,zoneCurrency,usualCurrency,parsePrice,priceUnit,questCurrency,questLink,questCharges,likelyDuplicates}=await load('app/budget.tsx',helpers);
+const {retainStopExpenses,syncAuto,syncAll,missingRates,autoSources,tripCurrency,zoneCurrency,usualCurrency,parsePrice,priceUnit,questCurrency,questLink,questCharges,likelyDuplicates,placeCurrency,expenseTitle}=await load('app/budget.tsx',helpers);
 
 const d=demo(),t=d.trips[0];
 t.expenses=[];t.tickets=[];
@@ -171,3 +171,38 @@ console.log('PASS: deleted links never migrate; deleted/cancelled stops stop cha
  assert.ok(trashRows(d).some(r=>r.id==='x1')&&!expenseAlreadyCounted(t,'x1'),'ordinary recycled spending can still be restored');
  console.log('PASS: kept spending cannot be restored twice from the recycle bin.');
 }
+// Prices typed on a stop start in the money of the place, even before anything has been paid there.
+{
+ const t=demo().trips[0];t.stops=[];t.tickets=[];t.expenses=[];t.rates={};
+ assert.equal(placeCurrency({...t,timezone:'Asia/Tokyo'}),'JPY');
+ assert.equal(placeCurrency({...t,timezone:'Asia/Tokyo',expenseCurrency:'HKD'}),'JPY','paying one bill in HKD does not change the price tags in Japan');
+ assert.equal(placeCurrency({...t,timezone:'Asia/Hong_Kong'}),'HKD');assert.equal(placeCurrency({...t,timezone:undefined}),'HKD');
+ assert.equal(placeCurrency({...t,timezone:'Asia/Tokyo',tickets:[{id:'k',currency:'CNY',fare:20}]}),'CNY','a currency already used on the trip wins');
+}
+// The fare after a day's last stop has no next stop: the ledger calls it the way back, and the stored title is left alone.
+{
+ const t=demo().trips[0];t.expenses=[];t.tickets=[];t.rates={JPY:0.05};
+ const day=t.stops.filter(s=>s.day===1).sort((a,b)=>a.time.localeCompare(b.time)),first=day[0],last=day.at(-1);
+ first.fare={amount:500,currency:'JPY'};last.fare={amount:500,currency:'JPY'};syncAuto(t);
+ const row=s=>t.expenses.find(e=>e.source==='leg:'+s.id);
+ assert.match(expenseTitle(row(last),t),/ → 回程$/);assert.ok(!row(last).title.includes('回程'));
+ assert.equal(expenseTitle(row(first),t),row(first).title);assert.match(row(first).title,/ → /);
+ assert.equal(syncAuto(t),false,'the label is not written into the data');
+ // Two rides that cost the same are two rides.
+ assert.equal(likelyDuplicates(t).size,0);
+}
+// Possible duplicates: only rows that could really be one payment entered twice.
+{
+ const row=(id,title,amount,category,more={})=>({id,title,amount,currency:'HKD',rate:1,payer:'QMI',people:['QMI','YUMI'],status:'已付',category,date:'2026-11-21',...more});
+ const flagged=(...rows)=>likelyDuplicates({expenses:rows}).size;
+ assert.equal(flagged(row('a','地鐵：A → B',34,'交通',{source:'leg:a'}),row('b','地鐵：B → C',34,'交通',{source:'leg:b'})),0,'equal fares of two rides');
+ assert.equal(flagged(row('a','巴士去程',34,'交通'),row('b','巴士回程',34,'交通')),0,'two hand-typed fares');
+ assert.equal(flagged(row('a','清水寺',200,'景點',{source:'stop:a'}),row('b','巴士：清水寺 → 二年坂',34,'交通',{source:'leg:a'})),0,'a visit and the ride away from it');
+ assert.equal(flagged(row('a','晚餐',300,'美食'),row('b','晚餐退款',300,'美食',{status:'退款'})),0,'a payment and its refund');
+ assert.equal(flagged(row('a','的士：酒店 → 機場',120,'交通',{source:'leg:a'}),row('b','的士',120,'交通')),2,'a taxi typed again by hand');
+ assert.equal(flagged(row('a','單一酒店',872,'酒店',{source:'quest:h'}),row('b','酒店住宿',872,'酒店')),2,'a hotel typed again by hand');
+ assert.equal(flagged(row('a','午餐',300,'美食'),row('b','一蘭拉麵',300,'美食')),2,'two hand-typed rows with one price');
+ assert.equal(flagged(row('a','一蘭拉麵',300,'美食'),row('b','一蘭拉麵',310,'美食')),2,'the same name');
+ assert.equal(flagged(row('a','午餐',300,'美食'),row('b','午餐',300,'美食',{date:'2026-11-22'})),0,'another day');
+}
+console.log('PASS: local currency for prices on a stop, 回程 label on the last fare of a day and duplicate flags without false alarms.');

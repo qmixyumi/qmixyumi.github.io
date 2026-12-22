@@ -35,15 +35,16 @@ const names=new Map(common.map(([z,l])=>[z,l]));
 /** "UTC+9" for the zone on the given day (daylight saving aware). */
 export function utcOffset(zone:string,at=new Date()){try{const part=new Intl.DateTimeFormat('en',{timeZone:zone,timeZoneName:'shortOffset'}).formatToParts(at).find(p=>p.type==='timeZoneName')?.value||'';return part.replace('GMT','UTC').replace(/^UTC$/,'UTC+0')}catch{return ''}}
 export function zoneLabel(zone:string,at?:Date){return `${names.get(zone)||zone.replace(/_/g,' ')} ${utcOffset(zone,at)}`.trim()}
+/** The same without the list of cities, for narrow places such as a ticket. */
+export const zoneShort=(zone:string,at?:Date)=>zoneLabel(zone,at).replace(/（[^）]*）/,'');
 /** Suggest a zone from the destination text; the person still confirms it. */
 export function suggestZone(destination:string):string{const hit=common.find(([z,,re])=>z!=='Asia/Hong_Kong'&&re.test(destination))||common.find(([,,re])=>re.test(destination));return hit?hit[0]:''}
-export function ZoneSelect({value,onChange,name,date}:{value:string;onChange?:(z:string)=>void;name?:string;date?:string}){
+export function ZoneSelect({value,onChange,name,date,label='旅程時區',blank}:{value:string;onChange?:(z:string)=>void;name?:string;date?:string;label?:string;/** Text of a choice that clears the zone, where it is optional. */blank?:string}){
  const at=date?new Date(date+'T12:00:00Z'):new Date();
  const all=(()=>{try{return Intl.supportedValuesOf('timeZone')}catch{return []}})().filter(z=>!names.has(z));
- return <select name={name} aria-label="旅程時區" value={value} onChange={e=>onChange?.(e.target.value)}>
-  {!value&&<option value="">請選擇時區</option>}
+ return <select name={name} aria-label={label} value={value} onChange={e=>onChange?.(e.target.value)}>
+  {(blank||!value)&&<option value="">{blank||'請選擇時區'}</option>}
   <optgroup label="常用旅遊地點">{common.map(([z])=><option key={z} value={z}>{zoneLabel(z,at)}</option>)}</optgroup>
   <optgroup label="所有時區（英文）">{(value&&!names.has(value)&&!all.includes(value)?[value,...all]:all).map(z=><option key={z} value={z}>{z} {utcOffset(z,at)}</option>)}</optgroup>
  </select>;
 }
-export const zoneDatalist=<datalist id="zone-list">{common.map(([z])=><option key={z} value={z}>{zoneLabel(z)}</option>)}</datalist>;

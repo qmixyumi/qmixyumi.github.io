@@ -48,6 +48,13 @@ export function autoSources(t: Trip, d?: Data): Source[] {
   return out;
 }
 
+/** Ledger name of a row. The fare after the last stop of a day has no next stop, so it reads as the way back.
+ * This is added when shown, not stored: devices on an older version of the site would keep rewriting a stored name. */
+export function expenseTitle(e: Expense, t: Trip) {
+  const from = e.source?.startsWith("leg:") && liveStops(t).find((s) => "leg:" + s.id === e.source);
+  return from && !nextStop(t, from) ? e.title + " → 回程" : e.title;
+}
+
 /** HKD per unit: the trip's saved rate, then the rate already on this row, then the latest hand-entered row in that currency. */
 export function rateFor(t: Trip, cur: string, existing?: Expense): number | null {
   if (cur === "HKD") return 1;
@@ -188,7 +195,9 @@ export function questCurrency(e: QuestEntry, d?: Data) {
   return parsePrice(text, fallback)?.currency || fallback;
 }
 
-/** Rows in the ledger that look like the same spending twice: same day and same HKD amount, or same day and same name. */
+/** Rows in the ledger that look like the same spending twice: same day and same HKD amount, or same day and same name.
+ * Two rides, two museum tickets or two hand-typed fares often cost the same, so the amount alone is only a clue between
+ * different kinds of rows. A leg is named after both its stops, so it only matches a stop's name when the whole name is equal. */
 export function likelyDuplicates(t: Trip): Set<string> {
   const live = t.expenses.filter((e) => !e.deletedAt);
   const out = new Set<string>();
@@ -196,11 +205,16 @@ export function likelyDuplicates(t: Trip): Set<string> {
   for (let i = 0; i < live.length; i++)
     for (let j = i + 1; j < live.length; j++) {
       const a = live[i], b = live[j];
-      if (a.date !== b.date) continue;
+      if (a.date !== b.date || (a.status === "退款") !== (b.status === "退款")) continue;
       const ha = a.amount * a.rate, hb = b.amount * b.rate;
-      const sameMoney = ha >= 30 && Math.abs(ha - hb) <= Math.max(1, ha * 0.01);
+      const close = Math.abs(ha - hb) <= Math.max(1, ha * 0.01);
+      const ka = a.source?.split(":")[0], kb = b.source?.split(":")[0];
+      const moneyCounts = ka && kb ? ka !== kb && a.category === b.category : ka || kb ? true : a.category !== "交通" || b.category !== "交通";
+      const sameMoney = ha >= 30 && close && moneyCounts;
       const na = norm(a.title), nb = norm(b.title);
-      const sameName = na.length > 1 && (na === nb || na.includes(nb) && nb.length > 1 || nb.includes(na));
+      const partOf = na.includes(nb) || nb.includes(na);
+      const leg = ka === "leg" || kb === "leg";
+      const sameName = na.length > 1 && nb.length > 1 && (na === nb || (partOf && (!leg || (close && !(ka && kb)))));
       if (sameMoney || sameName) out.add(a.id).add(b.id);
     }
   return out;
@@ -302,6 +316,12 @@ export function zoneCurrency(zone?: string) {
   if (zone.startsWith("Europe/")) return "EUR";
   return "";
 }
+/** Currency a price on a stop or a leg starts in: the one this trip's prices use, else the local money.
+ * Unlike usualCurrency it ignores the last ledger row, because a flight paid in HKD says nothing about prices on the spot. */
+export function placeCurrency(t: Trip) {
+  const used = tripCurrency(t);
+  return used !== "HKD" ? used : zoneCurrency(t.timezone) || "HKD";
+}
 export function usualCurrency(t: Trip): { currency: string; rate?: number } {
   const last = t.expenseCurrency || "";
   const used = tripCurrency(t);
@@ -352,9 +372,9 @@ export function LegForm({ trip, stop, onSave, onCancel }: { trip: Trip; stop: St
         onSave(mode, m, readMoney(f, "fare"));
       }}
     >
-      <h2>點樣去下一站？</h2>
+      <h2>{next ? "點樣去下一站？" : "點樣返去？"}</h2>
       <p className="leg-route">
-        {stop.title} <b>→</b> {next ? next.title : "下一站"}
+        {stop.title} <b>→</b> {next ? next.title : "回程（當日最後一站）"}
       </p>
       <div className="leg-modes" role="radiogroup" aria-label="交通工具">
         {modes.map((k) => (
@@ -366,7 +386,7 @@ export function LegForm({ trip, stop, onSave, onCancel }: { trip: Trip; stop: St
         ))}
       </div>
       <div className="form-grid">
-        <MoneyField prefix="fare" label="車費（全單）" value={stop.fare} fallback={tripCurrency(trip)} />
+        <MoneyField prefix="fare" label="車費（全單）" value={stop.fare} fallback={placeCurrency(trip)} />
         <label className="field">
           <span>預留分鐘</span>
           <input name="minutes" type="number" min="0" max="1440" defaultValue={stop.minutes} />
@@ -422,8 +442,8 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
                   <span aria-hidden="true">{kinds[k] || "💰"}</span>
                   <b>{label(k)}</b>
                 </div>
-                <div className="cat-budget-bar" aria-hidden="true">
-                  <i style={{ width: (cap > 0 ? pct : used > 0 ? 100 : 0) + "%" }} />
+                <div className={"cat-budget-bar" + (cap > 0 ? "" : " no-cap")} aria-hidden="true">
+                  {cap > 0 && <i style={{ width: pct + "%" }} />}
                 </div>
                 <div className="cat-budget-nums">
                   <span>
@@ -442,7 +462,7 @@ export function CategoryBudgets({ trip, onEdit }: { trip: Trip; onEdit: () => vo
       )}
       {planned > 0 && Math.abs(planned - trip.budget) > 0.5 && (
         <small className="muted">
-          分類預算加埋 HKD {amount(planned)}，全程預算係 HKD {amount(trip.budget)}。
+          分類預算加埋 HKD {amount(planned)}，{trip.budget > 0 ? `全程預算係 HKD ${amount(trip.budget)}。` : "全程預算未設定。"}
         </small>
       )}
     </section>

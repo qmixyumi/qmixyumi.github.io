@@ -12,6 +12,17 @@ assert.ok(validData(d));assert.equal(t.timezone,'Asia/Tokyo');
 assert.ok(new Set(t.stops.map(s=>s.day)).size>=3);assert.ok(t.expenses.length>=3);assert.ok(t.tickets.length>=1);assert.ok(t.notes.length>=1);
 assert.ok(t.stops.every(s=>typeof s.lat==='number'&&typeof s.lng==='number'));
 assert.equal(tripWarnings(t).length,0);
+// It is loaded with a start date of its own: every day has something planned and every date moves along.
+{
+ const x=demo('2027-02-26').trips[0];
+ assert.ok(validData(demo('2027-02-26')));assert.equal(x.start,'2027-02-26');assert.equal(x.end,'2027-03-02');
+ for(let day=1;day<=5;day++)assert.ok(x.stops.filter(s=>s.day===day).length>=2,'sample trip has plans on day '+day);
+ assert.equal(tripWarnings(x).length,0,'no false alarms on other dates');
+ assert.deepEqual(x.tickets.map(k=>k.departure.slice(0,10)),['2027-02-26','2027-03-02']);
+ assert.ok(!JSON.stringify(x).includes('2026-'),'no fixed date is left');
+ assert.ok(x.stops.every(s=>s.status!=='已到訪'),'nothing is visited before the trip starts');
+ assert.ok(x.expenses.every(e=>(e.date<x.start)===(e.status==='已付')),'only bookings are paid before the trip starts');
+}
 // Diary pages may hold several photos.
 const g=demo();g.photos=[{id:'photo:'+'a'.repeat(64),name:'a.jpg',type:'image/jpeg',size:3}];g.trips[0].notes[0].gallery=[{photo:'data:image/jpeg;base64,aGk='},{photo:'photo:'+'a'.repeat(64)}];assert.ok(validData(g));
 g.trips[0].notes[0].gallery=[{photo:'https://example.com/x.jpg'}];assert.equal(validData(g),false);
@@ -20,7 +31,7 @@ g.trips[0].notes[0].gallery=Array.from({length:9},()=>({photo:'photo:'+'b'.repea
 const plan=planOf(t);
 assert.equal(plan.stops.length,t.stops.length);
 const text=JSON.stringify(plan);
-for(const secret of ['KY2031','4471-2290','23A','88000','第一日落雨'])assert.ok(!text.includes(secret),'share must not include '+secret);
+for(const secret of ['KY2031','4471-2290','23A','88000','抹茶甜品一定要試'])assert.ok(!text.includes(secret),'share must not include '+secret);
 const link=await shareLink(t,'https://example.test');
 assert.ok(link.startsWith('https://example.test/#share='));assert.ok(link.length<6000,'link stays short: '+link.length);
 const back=await readShared(link.slice(link.indexOf('#')));

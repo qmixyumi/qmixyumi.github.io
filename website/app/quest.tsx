@@ -4,6 +4,7 @@ import {useState,useRef,useEffect,CSSProperties,ReactNode} from 'react';
 import {MapPin,Sofa,Leaf,Moon,BadgeDollarSign,Coffee,Star,Eye,Tag,Soup,Flame,Candy,Folder,Pencil,Trash2,Clock,Ticket,LayoutGrid,Trophy,SlidersHorizontal,Plus,Shield,Gem,X,Download,BedDouble,Mountain,UtensilsCrossed,Zap,Orbit,BatteryLow,Users,Camera,Wallet} from 'lucide-react';
 import {QuestData,QuestKind,QuestEntry,QuestMetric,emptyQuest,newQuestEntry,binEntry,questScore,questGrade,questTitles,RATERS,withPersonScore,withPersonReset,tierWords,hotelWords,gradeColors,SPICE,SWEET,metricColor,isRide,metricsFor,scoreBand,scorePalette,foodDescription} from './quest-model';
 import {saveValue,readValue,ago} from './drafts';
+import {saveOver} from './save-over';
 import './quest.css';
 import './quest-navy.css';
 import './quest-scores.css';
@@ -113,7 +114,9 @@ const [draftFailed,setDraftFailed]=useState(false);
  useEffect(()=>{if(open)dialog.current?.showModal();else dialog.current?.close()},[open]);
  function close(discard=false){photoRequest.current++;setPhotoBusy(false);if(draft&&edited.current&&!discard){if(!saveValue(DRAFT,draft)){setDraftFailed(true);return}setSaved(readValue<QuestEntry>(DRAFT));setNotice('未儲存嘅評鑑已暫存做草稿，可以喺上面繼續編輯。')}else if(discard)saveValue(DRAFT,null);edited.current=false;setDraft(null);setMetrics(null);setFolderForm(null)}
  function cancel(){if(draft&&edited.current&&!window.confirm('放棄未儲存嘅修改？'))return;close(true)}
- function openDraft(e:QuestEntry){edited.current=false;setDraft(e)}
+ /** The rating as it was when its form opened. */
+ const opened=useRef<QuestEntry|null>(null);
+ function openDraft(e:QuestEntry){edited.current=false;opened.current=e;setDraft(e)}
  const commit=onChange;
  function patch(id:string,fn:(e:QuestEntry)=>QuestEntry|void,label=''){const name=q.entries.find(e=>e.id===id)?.name;commit(n=>{const i=n.entries.findIndex(x=>x.id===id);if(i<0)return;const r=fn(n.entries[i]);if(r)n.entries[i]=r},label&&name?label+' '+name:'')}
  function switchKind(next:QuestKind){setKind(next);setFolder('all');setView('cards');setNotice('')}
@@ -244,7 +247,7 @@ const [draftFailed,setDraftFailed]=useState(false);
 
  // ---------- Dialog forms ----------
  const isNew=!!draft&&!q.entries.some(e=>e.id===draft.id);
- function save(e:React.FormEvent){e.preventDefault();if(!draft||photoBusy)return;const entry={...draft,name:draft.name.trim()};if(!entry.name)return;commit(n=>{const i=n.entries.findIndex(x=>x.id===entry.id);if(i<0)n.entries.push(entry);else n.entries[i]=entry},(isNew?'新增評分 ':'修改評分 ')+entry.name);close(true)}
+ function save(e:React.FormEvent){e.preventDefault();if(!draft||photoBusy)return;const entry={...draft,name:draft.name.trim()};if(!entry.name)return;commit(n=>{const i=n.entries.findIndex(x=>x.id===entry.id);if(i<0)n.entries.push(entry);else n.entries[i]=saveOver(opened.current||entry,entry,n.entries[i],[['scores','people'],['price','ticket','ride','currency'],['trip','stop','nights'],['spice','sweet','level']])},(isNew?'新增評分 ':'修改評分 ')+entry.name);close(true)}
  const set=(p:Partial<QuestEntry>)=>{edited.current=true;setDraft(d=>d?{...d,...p}:d)};
  const setDraftScore=(id:string,v:number|null)=>{edited.current=true;setDraft(d=>d?shared(d,id,v):d)};
  function foodForm(d:QuestEntry){const level=d.level||'spice';return <form onSubmit={save} className="q-form">{draftFailed&&<p role="alert">草稿未能儲存，離開前請先複製內容。</p>}
@@ -289,7 +292,7 @@ const [draftFailed,setDraftFailed]=useState(false);
   {header}
   {kind==='hotel'&&<div className="q-stripe" aria-hidden="true"/>}
   {tabs}
-  {saved&&!draft&&<div className="q-notice q-draft-offer"><span>有一份 {ago(saved.at)} 未儲存嘅評鑑草稿「{saved.value.name||'未命名'}」</span><button className="q-btn q-green" onClick={()=>{const d=saved.value;setKind(d.kind);edited.current=true;setDraft(d);setSaved(null)}}>繼續編輯</button><button className="q-btn" onClick={()=>{saveValue(DRAFT,null);setSaved(null)}}>捨棄</button></div>}
+  {saved&&!draft&&<div className="q-notice q-draft-offer"><span>有一份 {ago(saved.at)} 未儲存嘅評鑑草稿「{saved.value.name||'未命名'}」</span><button className="q-btn q-green" onClick={()=>{const d=saved.value;setKind(d.kind);edited.current=true;opened.current=q.entries.find(e=>e.id===d.id)||d;setDraft(d);setSaved(null)}}>繼續編輯</button><button className="q-btn" onClick={()=>{saveValue(DRAFT,null);setSaved(null)}}>捨棄</button></div>}
   {view==='rank'?<>{kind!=='spot'&&kind!=='hotel'&&folderChips}{ranking}</>:kind==='hotel'?hotelView():kind==='food'?foodView:spotView}
   {notice&&<p role="status" className="q-notice">{notice}</p>}
   {exports.length>0&&<div className="q-downloads">{exports.map((f,i)=><a key={f.url} href={f.url} download={f.name}>↓ 下載排行榜 PNG · 第 {i+1} 頁</a>)}</div>}

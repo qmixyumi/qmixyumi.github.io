@@ -42,4 +42,16 @@ console.log('PASS: field merge, add/delete, conflict choices, two clients, in-fl
  l.trips[0].expenses[0].payer='QMI ';m=mergeData(b,l,r);assert.equal(m.conflicts.length,1,'two different payers are still asked about');
  const gone=clone(b);gone.trips[0].expenses=[];m=mergeData(b,gone,r);assert.equal(m.conflicts.length,0,'price removed here, stop renamed there');
 }
-console.log('PASS: undo keeps newer synced edits, automatic rows never ask a meaningless question.');
+// A form left open while the partner's edit of the same item arrives: only what was changed in the form is written.
+{
+ const {saveOver}=await import(await url('app/save-over.ts',{'./sync-merge':mergeURL}));
+ const opened={id:'s',title:'大阪城',time:'10:00',end:'11:00',place:'大阪',note:'',lat:34.6,lng:135.5},sets=[['time','end'],['place','lat','lng']];
+ const now={...opened,note:'YUMI 加嘅備註',time:'15:00',end:'16:00'};
+ let s=saveOver(opened,{...opened,title:'大阪城公園',locked:false,booking:''},now,sets);
+ assert.deepEqual(s,{...now,title:'大阪城公園'},'own title is saved, partner note and time stay, untouched empty fields add nothing');
+ s=saveOver(opened,{...opened,end:'12:00'},now,sets);assert.deepEqual([s.time,s.end,s.note],['10:00','12:00','YUMI 加嘅備註'],'start and end belong together');
+ assert.equal(saveOver(opened,{...opened,note:'我寫嘅'},now,sets).note,'我寫嘅','same field on both sides: the one that is saved now');
+ const {lat,lng,...moved}={...opened,place:'奈良'};s=saveOver(opened,moved,now,sets);assert.equal(s.place,'奈良');assert.ok(!('lat' in s),'a new place drops the old position');
+ assert.equal(saveOver(opened,{...opened,title:'留低'},{...now,deletedAt:'2026-12-22T00:00:00Z'},sets).deletedAt,undefined,'saved after a deletion elsewhere: it is wanted');
+}
+console.log('PASS: undo and open forms keep newer synced edits, automatic rows never ask a meaningless question.');
